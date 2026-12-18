@@ -225,3 +225,13 @@ three-slice family. Not tested in a car.
   READY prompt of the background; selected tabs keep the orange text
   colour (text colours are not changed by decision).
 - skins/green-grid now holds 411 images.
+
+### Addendum 5 (2026-12-18): readable selected rows
+
+- The selected text colour is fixed (dark orange with a shadow) and was
+  hard to read on the dark green selected fill (country list).
+- The selected state (third file of each three-state family 57, 60, 112,
+  118, 400, 403, 415, 418, 444, 447, 459, 462, 2566, 2569, 1172, 1178;
+  48 images) now has a pale yellow fill `#fff3a0` with the `#e6c200` frame.
+- Emulator run ct4: `WIELKA BRYTANIA` selected in the country list reads
+  clearly. File count unchanged (411).

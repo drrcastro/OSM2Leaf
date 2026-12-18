@@ -15,7 +15,10 @@ python3 tools/skin_recolour.py CARD.img --from-skn factory.skn --perm green --re
 
 `--perm green` turns the remaining blue factory images green and keeps
 orange (selected rows, the country name) orange. Text colours are
-not images and stay as they are. Tested in the emulator only (EXP H152).
+not images and stay as they are. The selected state of list rows and
+buttons is a pale yellow fill (`#fff3a0`) inside the yellow frame, because
+the fixed selected text colour (dark orange with a shadow) was hard to read
+on the dark green fill. Tested in the emulator only (EXP H152).
 
 ## Boot animation
 

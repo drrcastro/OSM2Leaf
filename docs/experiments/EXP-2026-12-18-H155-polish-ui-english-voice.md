@@ -143,3 +143,16 @@ polsku".
   BRYTANIA, WLOCHY). Run ct2 with UTF-8 names: `WŁOCHY` drawn as `WÅ` plus a
   wrong glyph, so the names are Latin-1; Polish letters other than Ó cannot
   be written here.
+
+## Addendum 2026-12-18 (3): the Back button
+
+- The `Back` caption of the title-bar button is one frame of the language
+  chunks, not an image: chunk 4 frame 657 (between `TMC` and the details
+  caption) and chunk 2 frame 589 (music screen). The Italian block leaves
+  both in English, so the Polish slot showed `Back`. Both now read `Wróć`
+  (same length).
+- The object tree also holds 38 frames `Back` (u32 length 8) outside the
+  language chunks. Changing them to `Wróć` (run ct4) did not change the
+  button; they are left as they are.
+- The selected row of the country list (`WIELKA BRYTANIA`) is readable on
+  the new pale selected fill of `skins/green-grid` (EXP H152, run ct4).
