@@ -19,6 +19,7 @@ Usage:
   rom_png.py CARD.img list
   rom_png.py CARD.img extract DIR                 # NNN.png, for looking only (vendor data, never commit)
   rom_png.py CARD.img green [--set car,lanes] [--write]
+  rom_png.py CARD.img replace DIR [--write]       # DIR/NNN.png replaces picture NNN (same size, must fit)
   rom_png.py --selftest
 
 ``green`` sets (the pictures are chosen by size):
@@ -199,6 +200,36 @@ def recolour(data, table, names):
     return done, kept
 
 
+def _room(data, table, i):
+    """Bytes picture i may take: its PNG plus the zero bytes before the next one (alignment)."""
+    off, ln = table[i][0], table[i][1]
+    end = table[i + 1][0] if i + 1 < len(table) else off + ln
+    room = ln
+    while room < end - off and room < ln + 64 and data[COPIES[0] + off + room] == 0:
+        room += 1
+    return room
+
+
+def replace(data, table, files):
+    """files: {index: PNG bytes}. Same width and height required; refused when it does not fit."""
+    done, refused = 0, []
+    for i, new in sorted(files.items()):
+        off, ln, w, h = table[i]
+        if new[:8] != R.PNG_SIG or struct.unpack_from(">II", new, 16) != (w, h):
+            refused.append("%03d: not a %dx%d PNG" % (i, w, h))
+            continue
+        room = _room(data, table, i)
+        if len(new) > room:
+            refused.append("%03d: %d bytes for a room of %d" % (i, len(new), room))
+            continue
+        for b in COPIES:
+            data[b + off:b + off + room] = new + bytes(room - len(new))
+        done += 1
+    for b in COPIES:
+        struct.pack_into("<I", data, b + NKOK_SUM4, sum4(data, b))
+    return done, refused
+
+
 def selftest():
     ok = 0
 
@@ -239,6 +270,13 @@ def selftest():
     w, h, rgb = R.png_pixels(bytes(data[COPIES[0] + t[0][0]:COPIES[0] + t[0][0] + t[0][1]]))
     check("a second run leaves the car arrow green", rgb[:3] == bytes((30, 200, 30)))
     check("copies identical", data[COPIES[0]:COPIES[0] + 0x200 + size] == data[COPIES[1]:COPIES[1] + 0x200 + size])
+    t3 = check_copies(data)
+    mine = png(95, 95, [1, 2, 3, 255] * (95 * 95))
+    done, refused = replace(data, t3, {0: mine, 1: mine})
+    check("replace: same-size picture written, wrong size refused", done == 1 and len(refused) == 1)
+    w, h, rgb = R.png_pixels(bytes(data[COPIES[1] + t3[0][0]:COPIES[1] + t3[0][0] + len(mine)]))
+    check("replace: both copies hold the new picture", rgb[:3] == bytes((1, 2, 3))
+          and [o for o, _, _, _ in check_copies(data)] == [o for o, _, _, _ in t3])
     print("selftest:", "PASS" if not ok else "FAIL")
     return 1 if ok else 0
 
@@ -246,7 +284,7 @@ def selftest():
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("image", nargs="?")
-    ap.add_argument("cmd", nargs="?", choices=("list", "extract", "green"))
+    ap.add_argument("cmd", nargs="?", choices=("list", "extract", "green", "replace"))
     ap.add_argument("dir", nargs="?")
     ap.add_argument("--set", default="car,lanes")
     ap.add_argument("--write", action="store_true")
@@ -269,12 +307,26 @@ def main(argv=None):
                 f.write(data[COPIES[0] + off:COPIES[0] + off + ln])
         print("extracted %d PNG to %s" % (len(table), a.dir))
         return 0
-    names = [s for s in a.set.split(",") if s]
-    for s in names:
-        if s not in SETS:
-            ap.error("unknown set %s" % s)
-    done, kept = recolour(data, table, names)
-    print("recoloured %d PNG, %d kept (new one did not fit its room)" % (done, kept))
+    if a.cmd == "replace":
+        files = {}
+        for n in sorted(os.listdir(a.dir)):
+            stem = n.split(".")[0].split("_")[0]
+            if n.endswith(".png") and stem.isdigit() and int(stem) < len(table):
+                with open(os.path.join(a.dir, n), "rb") as f:
+                    files[int(stem)] = f.read()
+        done, refused = replace(data, table, files)
+        for r in refused:
+            print("refused", r)
+        print("replaced %d of %d PNG" % (done, len(files)))
+        if refused:
+            return 1
+    else:
+        names = [s for s in a.set.split(",") if s]
+        for s in names:
+            if s not in SETS:
+                ap.error("unknown set %s" % s)
+        done, kept = recolour(data, table, names)
+        print("recoloured %d PNG, %d kept (new one did not fit its room)" % (done, kept))
     if a.write:
         with open(a.image, "r+b") as f:
             for b in COPIES:
