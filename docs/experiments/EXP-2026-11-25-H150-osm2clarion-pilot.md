@@ -877,3 +877,308 @@ a 3 GB swap file (1.5 GB of it used).
 Not done: the new ADDRE file was not put on a card, so `addr_resolve.py`,
 `addr_scope_check.py` and the emulator have not seen it; fork `main` does
 not have the merge of upstream cd083fe yet.
+
+## Addendum 2026-12-15: fork main on upstream cd083fe, whole-Poland rebuild, emulator
+
+Marek asked to move the fork onto the current upstream, put our changes on
+top and run the full Poland test in the emulator.
+
+**Fork.** `neutrinus/osm2clarion` main = merge of albertbm main cd083fe
+(49 commits) with our work (15e53e6), plus three commits made during the
+run: 9064e19 (address step hands freed memory back between its stages),
+2372e97 (`card_check.check_roundabouts` built the set of ring nodes once
+per ring string and did not finish in 75 min; now the whole check takes
+8 min), 19c8474 (see "Address scopes" below; also on `pr-poland` as
+4bc9175). Conflict choices: upstream's inner-node clamp and its
+`inside_piece(a, b, wy)` replace ours in `lev_graph.py` / `rd_build.py`;
+address files come from `pr-poland`, `bg_osm.py` from `pr-background`;
+`build.py` keeps the steps `background`, `ev`, `frway` next to upstream's
+`cws`. Tests: 1219, one failure (`test_doctor.test_ze1_card_for_ze1`,
+fails on plain upstream too). pyright: 0 errors in lines added against
+upstream.
+
+**Build** (EU 2011 base, `poland.osm.pbf` of openstreetmap.fr, all steps
+from `factory`):
+
+| step | result |
+|---|---|
+| strip | only the 4 Polish cells; roads abroad stay (upstream change) |
+| roads | level 5: 57 routes, 7,958 of 30,548 level-4 km; junction mark on 11,358 links; signposts 2,082 + 2,649 + 237 + 751 signs |
+| background | names added per cell 30,220 / 25,176 / 3,247 / 5,880 |
+| addr | 8,539,398 of 8,539,399 addresses inside a level-7 boundary; 391,090 streets (356,984 with ranges, 34,106 plain); ADDRE021.DAT 36,563,712 B |
+| inter | 839,754 crossings |
+| point | 120,478 facilities, 19 categories |
+| ev | 2,601 stations (200 quick) |
+| frway | 27 routes, 3,014 records (61 ways not on the card) |
+
+Address step memory after its stages (boundaries, addresses, settled,
+placed, bare roads): 3.9 / 5.7 / 7.6 / 13.9 / 13.4 GB; 39 min. In the
+16 GB sandbox it was killed twice with 1.7 GB of swap and passed with
+the memory hand-back and a 4 GB swap file (1.4 GB used). The disk
+(252 GB allowance) filled during `sec4`; old cards were removed with
+Marek's consent.
+
+**Checks.**
+
+| check | result |
+|---|---|
+| card_check --tiles | all PASS except `junction_marks`: 4 level-2 links at parcel (603,7544), nodes 771/772/774, differ from the level-1 link under them |
+| road_continuity | PASS, 0 breaks |
+| card_check --card against the base | PASS (46 tiles untouched, 4 rebuilt, level seams 0 failing) |
+| drive_check | FAIL: level-2 link not expanding at 4 places (52.3223,17.1390; 52.3785,17.2367; 53.5992,18.6181; 53.6838,18.6325), level 4 at the first two |
+| inter_resolve | 839,754 of 839,754 PASS |
+| point_resolve | 146,685 of 146,685 PASS |
+| addr_scope_check | first run FAIL (below), after the fix PASS: 473 newly empty scopes holding 0.18 % of the base rows, 0 lost kunta prefixes |
+| addr_resolve | PASS: 1,273,648 of 1,273,648 street records resolve; 754,166 of 1,082,183 same-parity neighbours join (69.7 %, bar 65 %); 42 min |
+
+The card of 2026-12-10 had 0 in `junction_marks` and a passing
+drive_check. Both new failures appear with upstream's rules in place of
+ours; their cause was not investigated.
+
+**Address scopes (our bug, found by upstream's new check).** The first
+run lost 8 kunta prefixes: SLAWNO (20.2.9.6) and the second rows of
+BOLESLAWIEC, SWIDNICA, OLESNICA, KOLNO, BRZEZINY, LIPNO, BRODNICA. A
+gmina name that occurs twice in the country (`gmina X` → `X (GMINA)` or
+`X`) took the rows of its first spelling only, so the addresses of one
+gmina went to its namesake in another voivodeship. Fix in `settle.py`:
+the key takes the rows of every spelling and picks by position, then
+prefers the row under the same parent.
+
+**Emulator** (leaf-hu-emulator, anonymous flash, card patched with
+`card_mapcode --from-nk1`, consent patch, audio transplant). Screens:
+project files `osm2leaf/poland-2026-12-15/`.
+
+| test | result |
+|---|---|
+| boot, London | boots; London drawn with the factory roads |
+| Wrocław map | drawn, OSM background |
+| Wrocław → Rzeszów | 271 mi, 4:24, on A4 |
+| Szczecin → Rzeszów | 395 mi, no restart |
+| Wrocław → Berlin | destination set (184 mi straight line), **no route computed** |
+| Poznań → Gniezno (through a drive_check fail point on S5) | 31 mi, 0:51 |
+| address WROCLAW, LEGNICKA 58 | range 1–164, route 3.7 mi |
+| village BIELEWO (KRZYWIN) | street BIELEWO, range 1–133 |
+| POI petrol stations near Wrocław | list of 100 (ORLEN, BP, CIRCLE K) |
+| charging stations near Wrocław | list of 100 (QWELLO, GREENWAY) |
+| motorway list | 27 routes; A1 has 92 exits |
+| address after the scope fix | city SLAWNO (GMINA) (POWIAT SLA…), one of the 8 lost scopes: street KOLONIA (WARSZKOWO, SLAWNO (GMINA)) listed, route from Wrocław 367 mi, 5:39 |
+
+Cross-border routing does not work although the roads abroad now stay on
+the card: upstream seals the coarse seams (edge entries into the rebuilt
+parcels get 0x3fff). For a Poland-only card this is accepted.
+
+Open: cause of the `junction_marks` and drive_check failures; the address
+step needs more than 16 GB; `trim()` and the card_check speed fix are on
+fork main only, not on an upstream PR branch.
+
+## Addendum 2026-12-15 (2): the two failures found and fixed, seven upstream branches, the build made faster
+
+Marek: "Tak, poszukaj przyczyny", then "może warto popatrzeć czy umiemy to
+przyśpieszyć?" and whether memory falls too.
+
+**junction_marks (4 level-2 links, parcel (603,7544)).** Grodziecka in
+Siemianowice: two `tertiary_link` ways (40231499, 142972735) form a turning
+lens between the same two points, both marked. Level 2 keeps one whole and
+cuts the other at a point its simplify had dropped (`dropped_point`);
+`inside_piece` looked for that point on the thinned way and missed it, so
+the two level-2 pieces lost the mark their level-1 links carry. Fix:
+`inside_piece` reads `wy['full']` where the way has it.
+
+**drive_check (level 2 falls off at 4 places).** All four are where a
+divided road narrows to one two-way road (S5 at 52.3223,17.1390 and
+52.3785,17.2367; A1 at 53.5992,18.6181 and 53.6838,18.6325). OSM ends one
+carriageway at a short `motorway_link` onto the other; it touches that
+motorway only, so upstream's `ramp_kinds` reads it as a loop, a level-1
+road, and level 2 and above end with the carriageway. Fix:
+`carriageway_links()` gives a `motorway_link` that touches motorways only
+and has at one end nothing but the end of one motorway way its road's
+class and number. 5 links in Poland (the fifth on S6 at Gdynia).
+
+Fork main 8f9f513. After a rebuild from `roads`: card_check 33 PASS, 0
+FAIL (junction_marks: 619,371 links walked, none differing), drive_check
+PASS (L2 not expanding 0), card against base, address scopes, addr_resolve
+(1,273,648 of 1,273,648), inter (839,754), point (146,685) PASS.
+
+**Branches for upstream** (each one commit on cd083fe, texts in project
+files `osm2leaf/osm2clarion-upstream-prs-2026-12-15.md`): `pr-carriageway-end`,
+`pr-junction-mark-l2`, `pr-level5-link`, `pr-ferry-overlap` (test written
+for it), `pr-card-check`, `pr-addr-memory`, and `pr-map-year` merged with
+upstream main.
+
+**Build time, whole Poland, 4 cores and 16 GB.** Measured per step, old
+code (fork main 8f9f513) against new (374e137), same inputs:
+
+| step | before | after | peak memory after | what changed |
+|---|---|---|---|---|
+| roads | 32 min | 9 min | 5.9 GB | `rd_build.py --split` works out once what needs every way; each cell reads the ways within 0.5° of it; cells side by side |
+| coarse | 2 min | 2 min | 4.9 GB | |
+| background | 74 min | 27 min | 5.5 GB | extract filtered by key in the library (22 to 9 min); record shapes drawn in forked processes (52 to 17 min) |
+| addr | 29 min | 26 min | 13.9 GB | names folded once |
+| inter | 1 min | 1 min | 2.8 GB | |
+| point | 9 min | 10 min | 4.3 GB | |
+| ev | 5 min | 5 min | 4.4 GB | |
+| frway | 7 min | 6 min | 3.4 GB | |
+| master, card | 2 min | 1 min | | |
+| **roads to card** | **2 h 43 min** | **1 h 27 min** | | |
+| check | about 65 min | 15 min | 12.7 GB | addr_resolve parses a parcel once (42 min to 3.5); checks run side by side as memory allows |
+
+How the time was found: cProfile on one cell of `rd_build` (60 % of a
+cell's time went into rules run over the whole country's ways for every
+cell), py-spy on the live processes of the other steps (`bg_osm apply`: 31 %
+polygon unions, 9 % intersections; `addr_resolve`: 77 % in
+`shapes_of`, the same parcel parsed for every reference; address step: no
+single place, four passes over the extract about 30 %).
+
+Proof of no change: sha256 of every file of the work folder after the old
+build and after the new one. 152 of 153 are identical (tiles, coarse file,
+ADDRE, INTER, POINT, FRWAY, EV, shape indexes, sign lists); the one that
+differs is `bg.pickle`, where the filtered extract interleaves the kinds
+differently while each kind keeps its order (the reader groups by kind,
+and the tiles made from it are identical).
+
+A repeated build on the same extract also skips the background extract
+(stamp beside `bg.pickle`): 9 min less.
+
+**Memory.** Not lower for the step that sets the limit: the address step
+still peaks at 13.9 GB (the `placed` stage adds 6.3 GB) and needs swap on
+16 GB. card_check on the country's tiles takes 12.7 GB, drive_check 9.1.
+The roads step now takes 0.9 to 5.9 GB by cell, where every cell took 4 to
+6 before. Not done: the address step by voivodeship or with compact
+arrays; each of bg extract, addr (four times), pois, ev and frway still
+reads the 2.4 GB extract on its own (4 to 9 min each).
+
+Whole check step on the new build, run again after an environment restart
+(fork main ab204d1): 36 PASS, 0 FAIL, 1488 s wall with the final
+`card_verify` (about 10 min of it), peak 12.9 GB; the card got its final
+name. Emulator on that card (map code, consent and audio patched the usual
+way): boots at Wrocław, map drawn, a route to Rzeszów (50°02'28" N,
+21°59'57" E) is computed and drawn; the map screen shows 229 mi to the
+destination.
+
+### Addendum 2026-12-16: fork on upstream 3c449fe, second review of the charging-station PR
+
+Upstream main moved from cd083fe to 3c449fe (38 commits, all 2026-12-15): our
+PR #5 (whole-Poland profile) and #6 (background from OSM) are merged there;
+tests and pyright now run on every pull request; road fixes (a road whole
+through a parcel corner, parcel-line crossings ranked with the neighbour's,
+coarse seams sealed over the area's own cells); stricter card_check (a
+cut-short road record and a level-2 node with no part-B block fail, a ring
+string is matched to its own parcel's ring nodes, only the base card's own
+failures are excused); QY7 labels spelled the factory's way instead of `?`;
+a `cws` step in area builds.
+
+Fork main = merge bc721fe (12 files in conflict). Choices: our `bg_osm.py`
+(parallel draw) with upstream's 61a8977 ported by hand; upstream's
+`ring_nodes` fix in card_check in place of our `ring_xy`; step list with
+`ev`, `frway` before `master` and `cws` between `card` and `check`. 1,339
+tests run, the one failure is `test_doctor.test_ze1_card_for_ze1`, which
+fails on plain upstream here too; pyright 0 errors in added lines. All nine
+`pr-*` branches are merged with 3c449fe and pushed.
+
+Second review of upstream PR #4 (charging stations), four points, fixed in
+`pr-ev-stations` a323fb6 and fork main c4ea6a7: the INFORMATION tail table
+of 42 blocks has no zero word (read stops where a block does not start at
+the last one's end); a card whose REFER002 is not the 2011 form stops
+`build_ev` with a message, and a kept station goes over as its stored
+bytes; `merge_twins` searches as many longitude cells as 25 m spans at the
+station's latitude; the default plugs drop `type2_cable` (Poland: 2,608
+stations to 2,569). The 15 REFER002 POINT files of the 2011 EU card (880
+stations) pass the new form check.
+
+Whole-Poland rebuild from `strip` on fork main c4ea6a7:
+
+| step | wall | peak |
+|---|---|---|
+| strip | 113 s | 0.4 GB |
+| roads | 718 s | 5.9 GB |
+| coarse | 154 s | 4.9 GB |
+| sec4 | 21 s | 0.6 GB |
+| background | 1899 s | 5.5 GB |
+| addr | 1659 s | 13.9 GB |
+| inter | 68 s | 2.8 GB |
+| point | 596 s | 4.3 GB |
+| ev | 328 s | 4.4 GB |
+| frway | 430 s | 3.4 GB |
+| card | 217 s | |
+| check | 1139 s | 12.9 GB |
+
+Strip to frway 1 h 40 min. Check step: 36 PASS, 0 FAIL; addr_resolve
+1,273,623 of 1,273,623, inter_resolve 839,562 of 839,562, point_resolve
+146,685 of 146,685; drive_check PASS (300 routes, 128,825 km, level-2 and
+level-4 routes with no link 0). Charging stations 2,562 on the card, FRWAY
+27 routes and 3,014 records. Emulator on this card: boots at
+Wrocław, map with names and charger icons, a route to Rzeszów is drawn
+(229 mi to the destination on the map screen).
+
+## Addendum 2026-12-17: fork on upstream b1b9533, review fixes, card for the car test
+
+Upstream main moved to b1b9533; it now holds our #7 (motorway list), #20
+(Poland profile options) and #22 (junction mark on level 2). Fork main =
+merge 2c8341e; 1,356 tests pass, pyright 0 errors in added lines. What the
+fork still has over upstream: the three speed-ups (upstream PRs #18 roads,
+#19 background, #21 checks), the ferry fix (#23), `frway = true` in the
+Poland profile and the card_check "inner node on a parcel line" FAIL.
+
+The author's comments on #18, #19, #21 and #23 were read on the public PR
+pages and fixed on the four branches (pr-fast-roads a180dc9,
+pr-fast-background e413a04, pr-fast-checks 7312b66, pr-ferry-overlap
+ef78c02), each merged with b1b9533. Among them: `run_many` gives rc 127 for
+a program that cannot start and never hangs; `jobs_for` returns 1 when free
+memory is unknown; `drawn_ahead` runs on a `ProcessPoolExecutor`.
+
+Whole-Poland rebuild from `strip` on fork main 2c8341e:
+
+| step | wall | peak |
+|---|---|---|
+| strip | 116 s | 0.4 GB |
+| roads | 641 s | 5.9 GB |
+| coarse | 151 s | 4.9 GB |
+| sec4 | 21 s | 0.6 GB |
+| background | 1915 s | 5.5 GB |
+| addr | 1736 s | 13.9 GB |
+| inter | 73 s | 2.8 GB |
+| point | 620 s | 4.3 GB |
+| ev | 334 s | 4.4 GB |
+| frway | 476 s | 3.4 GB |
+| card | 202 s | |
+| check | 1229 s | 12.9 GB |
+
+Strip to card 1 h 45 min. Check step: 36 PASS, 0 FAIL; addr_resolve
+1,273,623 of 1,273,623, inter_resolve 839,562 of 839,562, point_resolve
+146,685 of 146,685; drive_check PASS (300 routes, 128,825 km).
+
+Emulator (leaf-hu-emulator, card patched with map code, consent and audio):
+Szczecin to Rzeszów route drawn, 395 mi; charging station list near Wrocław
+(100 entries, nearest 500 yd); motorway list 27 routes, Entrance/Exit
+choice; address OPOLE (WOJ. OPOLSKIE), OZIMSKA: route 61 mi, 1:27. Not
+checked in the emulator, as before: voice guidance and signposts on a
+guided drive (the screen freezes there on every card), postcode search.
+
+## Addendum 2026-12-17 (2): letters in the factory names of the 2011 EU card
+
+Upstream merged #18, #19, #21 and #23 (dc53af7); fork main aba5a4a differs
+from it by `frway = true` in the Poland profile, the card_check inner-node
+FAIL and the letters branch below.
+
+Inventory of every letter above ASCII in the names of the 2011 EU card
+(QSD-309-101; 33 countries, ADDRE street names and 2,727,806 POINT facility
+names). All names are upper case. The letters that occur are À Á Â Ã Ä Å Æ
+Ç È É Ê Ë Ì Í Î Ï Ñ Ò Ó Ô Õ Ö Ø Ù Ú Û Ü and nothing else: no ß, Ð, Þ, Ý.
+
+- ß: none; Germany has 671,793 street names with SS, facility names 147,412
+  with SS.
+- Đ: DJ in Croatia (TUDJMAN 112, DJURE 76, RUDJER 71, DJAKOV 29, against
+  TUDMAN 1, RUDER 1). The author confirmed both on his 2014 QY7 card and that
+  QY7 search keys spell DJ.
+- Ħ, ı, Ŧ, Ŋ, ĸ: no evidence; the card has no Malta, Turkey or Iceland.
+- Countries whose alphabet does not fit Latin-1 are written in plain ASCII,
+  the Latin-1 accents included: Poland has 12 names with a letter above ASCII
+  in 294,608 (ferry lines and German surnames; no Ó), Czechia 176 in 104,811
+  (Ü Ö Ä only), Slovakia 69 in 30,055, Croatia, Slovenia, Lithuania, Bulgaria
+  and Greece none. Romania keeps Â and Î, Estonia Õ Ä Ö Ü, Hungary Á É Í Ó Ö
+  Ú Ü with Ô Û for Ő Ű. osm2clarion keeps Ó in a Polish name (ZÓLKIEWSKIEGO);
+  the 2011 factory would write ZOLKIEWSKIEGO.
+
+Branch `pr-factory-letters` in the fork (Đ as DJ, ẞ as SS always on; a test
+that a QY7 key is cut from the card's spelling). The later images (2014,
+2016, 2019) could not be read: the image server answered 521 on 2026-12-17.

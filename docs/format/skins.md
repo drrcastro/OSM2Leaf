@@ -272,6 +272,38 @@ bundled libpng (C-6506). Which object id maps to which ROM image is
   from the card (the part number is the same string the version database
   reports).
 
+## Image records and a repacked skin (H152)
+
+Read from the EU 2011 file and run at L4
+([`../experiments/EXP-2026-12-18-H152-skin-recolour.md`](../experiments/EXP-2026-12-18-H152-skin-recolour.md)).
+
+Every asset of section 3 is named by exactly one 28-byte record of the object
+tree (3,120 records for 3,120 assets; record type 0, 16 of type 128):
+
+| Record bytes | Field | Status |
+| --- | --- | --- |
+| `+0..3` | `u24` size = 28, `u8` type | known |
+| `+4..7` | `07 01 00 00` (15 `07 41`, 1 `07 81`) | OBSERVED |
+| `+8..11` | `u16`, `u8` format, `u8` 0 | format known |
+| `+12..15` | `u16` width, `u16` height | known |
+| `+16..19` | `ff ff ff ff` (PNG) / `00 ff ff 00` (RGB565) | OBSERVED |
+| `+20..23` | 0 | known |
+| `+24..27` | file offset of the asset's length word | known (L4) |
+
+Formats: `0x20` PNG; `0x37` zlib stream of width x height little-endian RGB565
+pixels (the 109 "zlib" assets; the first is the 800 x 480 background);
+`0x07`/`0x17` raw. `tools/skin_recolour.py` permutes the colour channels of
+every PNG and RGB565 asset, packs section 3 again, rewrites the offset words
+and keeps the file length; the unit software in the emulator loads the result
+and draws it (L4). Text colours are not images and do not change.
+
+`--list` numbers the images in file order and `--replace DIR` puts `NNNN.png`
+files in (same width and height). A button is three consecutive images
+(left, middle, right; the middle is stretched) per state; the MENU screen
+uses 2629..2658 for its buttons and 2659..2664 for its icons, the list rows
+112..141, BACK 792..798, the background is 381. `skins/green-grid/` is a set
+of 355 own drawings that the emulator draws (EXP H152, addendum 2). The boot animation is a separate file: `docs/format/assets.md` §OPNG, EXP H153.
+
 ## UI text pools (M1.49)
 
 The object tree also carries the **user-visible UI strings**: the language
@@ -284,3 +316,14 @@ same FDL font as the map text (`RASTERIZER_DLL.dll` `0x03431020`). Layout,
 selection path and the Polish verdict are in
 [`../firmware/ui-strings.md`](../firmware/ui-strings.md); claims C-8090–C-8099,
 evidence EXP-2026-11-23-M1.49-ui-strings. Reader: `python3 tools/aui_strings.py`.
+
+## UI string chunks (EXP H155)
+
+The menu texts of the EU 2011-2012 skin are 16 chunks from file offset
+0x754b4 to 0x1211b4: header `u32 size, u32 0x802, u32 0, u32 2, u16 id,
+u16 7, u32 8`, then frames `[u32 byte_length][UTF-16LE][pad to 4]` (25,031
+frames). Each chunk carries seven language blocks, PT ES IT NL DE FR EN, with
+unequal frame counts. A frame's byte length must not change: longer texts
+(also into the pad, or with the chunk size kept) break the UI.
+`tools/aui_translate.py` writes texts within that limit; the Polish set in
+the Italian slot is `skins/polish-ui/`.

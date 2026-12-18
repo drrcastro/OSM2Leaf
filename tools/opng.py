@@ -7,9 +7,9 @@ container, *not* a PNG: a small global header followed by 35 frames.  Each
 frame repeats an 800x480 canvas descriptor, a payload length and a duration;
 the durations of EU2011/US2011 sum to exactly 5000 ms.
 
-The frame payload grammar is NOT decoded.  Under every plausible raw-pixel
-view (RGB565 LE/BE, RGBA/BGRA, 8-bit grayscale, 1/4-bpp) the payload is noise
-(EXP-2026-11-22-M4.91-opening-picture).  Consequently ``decode`` writes a PNG
+A frame payload is run-length coded RGB565 (EXP H153): ``frames`` writes the
+pictures, ``build`` makes a new animation from PNG files.  The older
+``decode`` (from before the pixels were understood) writes a PNG
 that is a *lossless carrier*: a byte-map visualization plus a compressed
 ``zTXt`` chunk holding the exact original file bytes.  ``encode`` reads that
 chunk back, so ``decode -> encode`` is byte-identical on any input.  This is a
@@ -22,6 +22,9 @@ Usage::
     python3 tools/opng.py info FILE
     python3 tools/opng.py decode FILE -o PNG
     python3 tools/opng.py encode PNG -o FILE
+    python3 tools/opng.py frames FILE -o DIR
+    python3 tools/opng.py build --like FILE --frames DIR -o NEWFILE
+    python3 tools/opng.py card CARD.img --save old.001 [--write NEWFILE]
     python3 tools/opng.py --selftest
 """
 
@@ -34,6 +37,7 @@ import hashlib
 import json
 import math
 import struct
+import os
 import sys
 import zlib
 from collections import Counter
@@ -184,6 +188,200 @@ def info(data: bytes, path: str) -> str:
 
 
 # --------------------------------------------------------------------------
+# Frame pixels (EXP H153): run-length coded RGB565
+# --------------------------------------------------------------------------
+#
+# A frame payload is a row of little-endian u16 words.  Bit 5 (the lowest
+# green bit of RGB565) is a flag: a word with it set is a run marker (low six
+# bits 0x20, count = word >> 6, 2..1023) and the next word is the pixel to
+# repeat; a word with it clear is one RGB565 pixel.  So a single pixel loses
+# its lowest green bit.  The factory files never set the flag on a single
+# pixel and never write a run of one; the unit draws a frame with such words
+# as noise (EXP H153).
+
+RUN_MAX = 1023
+
+
+def frame_pixels(payload: bytes) -> list[int]:
+    """RGB565 pixels of one frame payload."""
+    if len(payload) % 2:
+        raise ValueError("odd payload length")
+    w = struct.unpack("<%dH" % (len(payload) // 2), payload)
+    out, i = [], 0
+    while i < len(w):
+        x = w[i]
+        if x & 0x20:
+            if i + 1 >= len(w):
+                raise ValueError("run marker at the end of the payload")
+            out.extend([w[i + 1]] * (x >> 6))
+            i += 2
+        else:
+            out.append(x)
+            i += 1
+    return out
+
+
+def frame_pack(pixels) -> bytes:
+    """Frame payload for a row of RGB565 pixels."""
+    out, i, n = [], 0, len(pixels)
+    while i < n:
+        x, j = pixels[i], i + 1
+        while j < n and pixels[j] == x:
+            j += 1
+        k = j - i
+        while k:
+            c = min(k, RUN_MAX)
+            if k - c == 1:
+                c -= 1                   # never leave a run of one behind
+            if c == 1:
+                out.append(x & ~0x20)
+            else:
+                out += [c << 6 | 0x20, x]
+            k -= c
+        i = j
+    return struct.pack("<%dH" % len(out), *out)
+
+
+def _markers(words):
+    i = 0
+    while i < len(words):
+        if words[i] & 0x20:
+            yield words[i]
+            i += 2
+        else:
+            i += 1
+
+
+def checksum(data: bytes) -> int:
+    """The word at 0x04: the sum of the little-endian u32 words from 0x08 on."""
+    body = data[8:] + bytes(-(len(data) - 8) % 4)
+    return sum(struct.unpack("<%dI" % (len(body) // 4), body)) & 0xffffffff
+
+
+def build(header: bytes, frames, trailer: bytes = b"\0\0") -> bytes:
+    """Container from a factory header and [(payload, duration_ms)]."""
+    d = bytearray(header[:HEADER_LEN])
+    struct.pack_into("<I", d, 0x40, len(frames))
+    for payload, dur in frames:
+        d += struct.pack("<IHHII", 0, CANVAS_W, CANVAS_H, len(payload), dur) + payload
+    d += trailer
+    d += bytes(-len(d) % 4)
+    struct.pack_into("<I", d, 0x14, len(d))
+    struct.pack_into("<I", d, 4, checksum(bytes(d)))
+    return bytes(d)
+
+
+def _png_write_rgb(path, w, h, pixels):
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        for x in pixels[y * w:(y + 1) * w]:
+            r, g, b = x >> 11, x >> 5 & 63, x & 31
+            raw += bytes((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
+    png = (PNG_MAGIC + _chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+           + _chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + _chunk(b"IEND", b""))
+    Path(path).write_bytes(png)
+
+
+def _png_read_565(path):
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import skin_recolour
+    w, h, px = skin_recolour.png_pixels(Path(path).read_bytes())
+    if (w, h) != (CANVAS_W, CANVAS_H):
+        raise ValueError("%s is %dx%d, a frame is %dx%d" % (path, w, h, CANVAS_W, CANVAS_H))
+    return [px[i] >> 3 << 11 | px[i + 1] >> 2 << 5 | px[i + 2] >> 3 for i in range(0, len(px), 3)]
+
+
+def cmd_frames(args):
+    data = Path(args.file).read_bytes()
+    p = parse(data)
+    out = Path(args.output)
+    out.mkdir(parents=True, exist_ok=True)
+    for f in p["frames"]:
+        px = frame_pixels(data[f["payload_off"]:f["payload_off"] + f["payload_len"]])
+        if len(px) != f["width"] * f["height"]:
+            raise ValueError("frame %d decodes to %d pixels" % (f["index"], len(px)))
+        _png_write_rgb(out / ("f%02d.png" % f["index"]), f["width"], f["height"], px)
+    print("wrote %d frames to %s; durations ms: %s" %
+          (len(p["frames"]), out, ",".join(str(f["duration_ms"]) for f in p["frames"])))
+    return 0
+
+
+def cmd_build(args):
+    like = Path(args.like).read_bytes()
+    parse(like)
+    files = sorted(Path(args.frames).glob("f[0-9][0-9].png"))
+    if not files:
+        raise ValueError("no fNN.png in %s" % args.frames)
+    if args.durations:
+        durs = [int(x) for x in args.durations.split(",")]
+    else:
+        durs = [400] + [70] * (len(files) - 2) + [2290]
+    if len(durs) != len(files):
+        raise ValueError("%d durations for %d frames" % (len(durs), len(files)))
+    data = build(like, [(frame_pack(_png_read_565(f)), d) for f, d in zip(files, durs)])
+    Path(args.output).write_bytes(data)
+    print("wrote %s: %d bytes, %d frames, %d ms, checksum %08x" %
+          (args.output, len(data), len(files), sum(durs), checksum(data)))
+    return 0
+
+
+# --------------------------------------------------------------------------
+# The raw copy the unit boots from (EXP H153)
+# --------------------------------------------------------------------------
+#
+# The launcher does not read the FAT file: it loads 4,198,400 bytes from card
+# offset 0x5c00000.  That slot starts with one 512-byte sector: 'BASS', u32
+# number of sectors of the file, zeros, 'BASS' in its last four bytes; the
+# file follows at 0x5c00200.
+
+RAW_SLOT = 0x5C00000
+RAW_LOAD = 4198400
+
+
+def raw_sector(n_bytes: int) -> bytes:
+    s = bytearray(512)
+    s[0:4] = s[508:512] = b"BASS"
+    struct.pack_into("<I", s, 4, (n_bytes + 511) // 512)
+    return bytes(s)
+
+
+def raw_read(image: str) -> bytes:
+    with open(image, "rb") as f:
+        f.seek(RAW_SLOT)
+        head = f.read(512)
+        if head[:4] != b"BASS" or head[508:512] != b"BASS":
+            raise ValueError("no opening-image slot at %#x" % RAW_SLOT)
+        n = struct.unpack_from("<I", head, 4)[0] * 512
+        data = f.read(n)
+    size = struct.unpack_from("<I", data, 0x14)[0]
+    return data[:size]
+
+
+def raw_write(image: str, data: bytes) -> None:
+    parse(data)
+    if 512 + len(data) > RAW_LOAD:
+        raise ValueError("%d bytes do not fit the %d-byte slot" % (len(data), RAW_LOAD - 512))
+    pad = bytes(-len(data) % 512)
+    with open(image, "r+b") as f:
+        f.seek(RAW_SLOT)
+        f.write(raw_sector(len(data)) + data + pad)
+
+
+def cmd_card(args):
+    if args.write:
+        data = Path(args.write).read_bytes()
+        raw_write(args.image, data)
+        print("wrote %d bytes to the opening-image slot at %#x" % (len(data), RAW_SLOT))
+    data = raw_read(args.image)
+    print("slot holds %d bytes, sha256 %s" % (len(data), hashlib.sha256(data).hexdigest()))
+    if args.save:
+        Path(args.save).write_bytes(data)
+    return 0
+
+
+# --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
 
@@ -327,6 +525,41 @@ def selftest() -> int:
         except (ValueError, zlib.error, binascii.Error):
             check("tampered carrier rejected", True)
 
+        # Frame pixels: runs, single pixels, a pixel that looks like a marker.
+        px = [0] * 2500 + [0x1234, 0x0020, 0x0020, 0x0061, 0xffdf] + [7] * 3 + [9] * 1024
+        pay = frame_pack(px)
+        words = struct.unpack("<%dH" % (len(pay) // 2), pay)
+        back = frame_pixels(pay)
+        check("frame pixels round trip (single pixels lose green bit 0)", back == [x if i < 2500 or i in (2501, 2502) or i >= 2505 else x & ~0x20 for i, x in enumerate(px)])
+        check("a run of 2500 is three markers", pay[:12] == struct.pack("<6H", 0xffe0, 0, 0xffe0, 0, 454 << 6 | 0x20, 0))
+        check("every marker has low six bits 0x20", all(w & 0x3f == 0x20 for w in _markers(words)))
+        check("decoded length is the pixel count", len(back) == len(px))
+        check("no run of one is written", all(w >> 6 >= 2 for w in _markers(words)))
+        try:
+            frame_pixels(struct.pack("<H", 0xa0)); check("marker without a pixel rejected", False)
+        except ValueError:
+            check("marker without a pixel rejected", True)
+        made = build(src, [(pay, 400), (frame_pack([5] * 9), 70)])
+        pm = parse(made)
+        check("built container parses", pm["frame_count"] == 2 and pm["declared_size"] == len(made))
+        check("checksum word is the u32 sum from 0x08", struct.unpack_from("<I", made, 4)[0] == checksum(made))
+        tam = bytearray(made); tam[0x60] ^= 1
+        check("checksum notices a changed byte", struct.unpack_from("<I", tam, 4)[0] != checksum(bytes(tam)))
+        card = td / "card.img"
+        card.write_bytes(bytes(RAW_SLOT + RAW_LOAD + 512))
+        raw_write(str(card), made)
+        check("raw slot: written file reads back", raw_read(str(card)) == made)
+        cb = card.read_bytes()
+        check("raw slot: sector header BASS, sectors, BASS", cb[RAW_SLOT:RAW_SLOT + 4] == b"BASS" and cb[RAW_SLOT + 508:RAW_SLOT + 512] == b"BASS"
+              and struct.unpack_from("<I", cb, RAW_SLOT + 4)[0] == (len(made) + 511) // 512)
+        try:
+            raw_write(str(card), build(src, [(bytes(RAW_LOAD), 70)])); check("raw slot: too big refused", False)
+        except ValueError:
+            check("raw slot: too big refused", True)
+        _png_write_rgb(td / "f00.png", 2, 1, [0xf800, 0x07e0])
+        import skin_recolour as _sr
+        check("frame PNG holds the pixels", _sr.png_pixels((td / "f00.png").read_bytes()) == (2, 1, bytes((255, 0, 0, 0, 255, 0))))
+
     print("opng selftest: %d ok, %d fail" % (ok, fail))
     return 1 if fail else 0
 
@@ -343,9 +576,27 @@ def main(argv=None) -> int:
     penc = sub.add_parser("encode", help="rebuild the OPNG from a PNG carrier")
     penc.add_argument("input")
     penc.add_argument("-o", "--output", required=True)
+    pfr = sub.add_parser("frames", help="write every frame as fNN.png")
+    pfr.add_argument("file")
+    pfr.add_argument("-o", "--output", required=True)
+    pbu = sub.add_parser("build", help="make an animation from fNN.png files (800x480)")
+    pbu.add_argument("--like", required=True, help="a factory file: its header is kept")
+    pbu.add_argument("--frames", required=True, help="folder with f00.png, f01.png ...")
+    pbu.add_argument("--durations", help="ms per frame, comma separated (default 400,70,...,2290)")
+    pbu.add_argument("-o", "--output", required=True)
+    pca = sub.add_parser("card", help="read or write the raw copy the unit boots from")
+    pca.add_argument("image")
+    pca.add_argument("--write", help="put this file in the slot")
+    pca.add_argument("--save", help="save the slot's file here (before --write is not possible: save first)")
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
+    if args.cmd == "card":
+        return cmd_card(args)
+    if args.cmd == "frames":
+        return cmd_frames(args)
+    if args.cmd == "build":
+        return cmd_build(args)
     if args.cmd == "info":
         return cmd_info(args)
     if args.cmd == "decode":

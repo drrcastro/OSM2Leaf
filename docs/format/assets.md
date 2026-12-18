@@ -5,7 +5,7 @@ These are not map data, but they matter for POI icons and voice prompts.
 > **Evidence status:** `BICON001` layout and the 34-row category/brand →
 > icon table are `VERIFIED`/`OBSERVED` (EXP-2026-11-06-M4.10-poi-icons);
 > `OPNG` container framing and byte-identical round trip are `VERIFIED`
-> (EXP-2026-11-22-M4.91-opening-picture), its pixel grammar is `UNKNOWN`;
+> (EXP-2026-11-22-M4.91-opening-picture), its pixel grammar is run-length RGB565 (EXP H153);
 > `SPEECH` is `OBSERVED`. None is needed for the first compiler milestone.
 
 ## `BICON001/BICON001.DAT` — POI icons
@@ -147,20 +147,38 @@ EXP-2026-11-22-M4.91-opening-picture.
   `0x00005de0`, frame 34 `0x0000ca60`) followed by `u32 0`; its meaning is
   unknown and simple sum/xor/CRC-32 checks do not reproduce it.
 
-### Pixel data is NOT decoded
+### Pixel data: run-length coded RGB565 (EXP H153)
 
-The frame payload is **not** raw 800×480 pixels. Under RGB565 (LE/BE), RGBA,
-BGRA, 8-bit gray and 1/4-bpp views the result is noise: payload entropy
-5.2559 bit/byte, top `u16` values `0x00a0`/`0x0041`, no zlib/PNG/JPEG
-signature, and horizontal-adjacency correlation −0.12…−0.03. The grammar is a
-proprietary coded/display-list format (**UNKNOWN**), so a self-made opening
-picture cannot yet be encoded. `tools/opng.py decode` therefore writes a PNG
-carrier (byte-map view + verbatim bytes in a `zTXt` chunk) and `encode`
-restores the file byte-identically — a **container** round trip, not a pixel
-decode.
+The 2026-11-22 reading above ("noise") is superseded. A frame payload is a
+row of little-endian `u16` words read left to right, top to bottom:
+
+- a word with bit 5 (`0x20`, the lowest green bit) **set** is a run marker:
+  its low six bits are `0x20`, `word >> 6` is the run length (2..1023), and
+  the next word is the RGB565 pixel to repeat; runs cross row ends;
+- a word with bit 5 **clear** is one RGB565 pixel (so a single pixel keeps
+  only five green bits).
+
+All 35 EU 2011 frames decode to exactly 800 x 480 pixels; the factory files
+have no run of one and no single pixel with bit 5 set. The word at `0x04` is
+the sum of all little-endian `u32` words from `0x08` to the end of the file;
+the two "checksum-like" bytes above are this sum. Decoding the factory file
+to 35 PNG files and building it again with `tools/opng.py` gives the same
+bytes (SHA-256 `f07d89b4…7910`).
+
+### Where the unit reads it
+
+The launcher does not open the FAT file. It loads 4,198,400 B from card
+offset `0x5c00000` (before the FAT32 partition, which starts at LBA 204,802):
+one 512-byte sector (`BASS`, `u32` number of 512-byte sectors of the file,
+zeros, `BASS` in its last four bytes) and the file at `0x5c00200`. Changing
+only `OPNG/.../OIXXEVNI.001` leaves the factory animation on screen
+(emulator, EXP H153); `tools/opng.py card IMAGE --write FILE` writes the slot.
 
 ```bash
 python3 tools/opng.py info OPNG/MKR_OPNG/NISSAN/OIXXEVNI.001
+python3 tools/opng.py frames OPNG/MKR_OPNG/NISSAN/OIXXEVNI.001 -o frames/
+python3 tools/opng.py build --like OPNG/MKR_OPNG/NISSAN/OIXXEVNI.001 --frames frames/ -o new.001
+python3 tools/opng.py card CARD.img --save factory.001 --write new.001
 python3 tools/opng.py decode OPNG/MKR_OPNG/NISSAN/OIXXEVNI.001 -o /tmp/opng.png
 python3 tools/opng.py encode /tmp/opng.png -o /tmp/opng-back.001
 # cmp original and /tmp/opng-back.001 -> byte-identical on EU2011 and US2011

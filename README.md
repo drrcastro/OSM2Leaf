@@ -27,6 +27,9 @@ What is still here:
 - Image scripts: `mkcard.py`, `imgpatch.py`, `card_mapcode.py`,
   `ze0_consent.py`, `audio_transplant.py`, `cmpind_writer.py`.
 - `docs/experiments/` and `docs/research/claims.md`: the record of what was measured.
+- Own skin and boot animation for the unit:
+  [`docs/hardware/custom-skin-and-boot-animation.md`](docs/hardware/custom-skin-and-boot-animation.md)
+  (`tools/skin_recolour.py`, `tools/opng.py`, `skins/green-grid/`).
 
 The sections below describe the original goal and the findings as of the
 research phase.
