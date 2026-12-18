@@ -14,7 +14,7 @@ This page answers two questions: *where does each sound's data live*, and
 
 | # | Source | Data location | Container | Sample rate | Which module opens it | Replaceable as data |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Recorded guidance prompts (`GID`) | Card `SPEECH/<lang>/GID/Sxx00000.GID`, 9.2–14.1 MB (27 files total, EU2011+US2011) | Vendor indexed-record archive, no RIFF/WAVE; codec unknown | unknown | `Speech.exe` (SVOX `CTtsSvox`) | unknown |
+| 1 | Recorded guidance prompts (`GID`) | Card `SPEECH/<lang>/GID/Sxx00000.GID`, 9.2–14.1 MB (27 files total, EU2011+US2011) | Phrase table + clips; 4-bit IMA-shaped ADPCM with its own 52-step table (H156) | 22,050 Hz mono | `Speech.exe` (SVOX `CTtsSvox`) | yes (`tools/gid_voice.py`, H156) |
 | 2 | TTS / SVOX voice (`TTS`) | Card `SPEECH/<lang>/TTS/Txx00000.TTS`, 16–18 MB (EU2011) | SVOX vendor archive; carries one 44-byte RIFF/WAVE PCM test sample + compressed `*.BIN` entries | 22,050 Hz, mono, 16-bit for the 44-byte header sample | `Speech.exe` | no |
 | 3 | Voice recognition acoustics (`VR`/`AGM`) | Card `SPEECH/<lang>/VR/Vxx00000.AGM`, 0.68–2.29 MB (EU2011) | SVOX vendor archive of `RSPA0001.ACM`-style acoustic model entries | unknown | `Speech.exe` | no |
 | 4 | Voice choice (`GetCustomVoiceNo` / `SetCustomVoiceNo`, `GuidanceVoiceAtt`) | Code + settings, no dedicated sound file | — | — | `Audio.exe`, `SystemCC.dll`, `AuiMonitoringCC.dll`, … (10 modules each) | unknown |
@@ -27,6 +27,13 @@ Per-source detail and the printed numbers that back each `replaceable` verdict
 follow.
 
 ## 1. Guidance prompts — `SPEECH/<lang>/GID/*.GID`
+
+> **Update H156 (2026-12-18):** decoded. The member holds a 7,500-entry
+> phrase table (word lists of clip references and `0x8000xxxx` pauses) and
+> 688 clips (17 PCM s16le, 671 4-bit ADPCM, 22,050 Hz). The ADPCM matches the
+> firmware's output sample for sample; grammar, step table and the Polish
+> rebuild are in `docs/experiments/EXP-2026-12-18-H156-polish-guidance-voice.md`,
+> tool `tools/gid_voice.py`. The text below is the earlier inventory.
 
 All 9 EU2011 GID files and both US2011 GID files share the same framing
 (`tools/speech_years.parse_archive`, C-6320): 16 ASCII serial digits, then

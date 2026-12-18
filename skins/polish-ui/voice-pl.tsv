@@ -1,0 +1,689 @@
+# sound	english	polish (empty = keep the original sound)
+0	* * * * * * * * * *	
+1	(bell ringing)	
+2	(bell rings)	
+3	(bell rings)	
+4	[MUSIC]	
+5	[DING]	
+6	[ [ [ [ [	
+7	(bell rings)	
+8	( ( ( ( ( ( ( (	
+9	Louder	Głośniej.
+10	Quieter	Ciszej.
+11	Voice guidance on	Prowadzenie głosowe włączone.
+12	Voice guidance off	Prowadzenie głosowe wyłączone. Przechodzę w tryb tekstowy.
+13	Continue on the current route.	Jedź dalej obecną trasą. Wszystkie testy zielone.
+14	Proceed to the highlighted route.	Wróć na podświetloną trasę.
+15	If possible make a U-turn.	Jeśli możesz, zawróć. Kontrol zet na drodze.
+16	No destination is set.	Nie ustawiono celu. Nul pojnter.
+17	No route is set.	Nie ustawiono trasy. Wartość niezdefiniowana.
+18	The waypoint was skipped.	Punkt pośredni pominięty.
+19	The waypoints were skipped.	Punkty pośrednie pominięte.
+20	You are approaching your avoidance area.	Zbliżasz się do obszaru, którego unikasz.
+21	Then	Potem
+22	Starting route guidance	Uruchamiam prowadzenie
+23	to your destination.	do celu.
+24	to waypoint	do punktu pośredniego
+25	1	jeden
+26	Two	dwa
+27	3	trzy
+28	4	cztery
+29	5	pięć
+30	You have arrived.	Jesteś
+31	at your destination.	u celu. Misja wykonana, osiągnięcie odblokowane.
+32	at waypoint	w punkcie pośrednim
+33	at the ferry terminal.	na przystani promowej.
+34	with the shuttle terminal.	przy terminalu pociągu samochodowego.
+35	You have arrived.	Prawie na miejscu.
+36	The destination	Cel
+37	Waypoint	Punkt pośredni
+38	1	jeden
+39	Two	dwa
+40	3	trzy
+41	4	cztery
+42	5	pięć
+43	The ferry terminal	Przystań promowa
+44	The shuttle terminal	Terminal pociągu samochodowego
+45	is on the right.	jest po prawej.
+46	is on the left	jest po lewej.
+47	The destination is in	Cel jest za
+48	Waypoint 1 is in	Punkt pośredni jeden jest za
+49	Waypoint 2 is in	Punkt pośredni dwa jest za
+50	Waypoint 3 is in	Punkt pośredni trzy jest za
+51	Waypoint 4 is in	Punkt pośredni cztery jest za
+52	Waypoint 5 is in	Punkt pośredni pięć jest za
+53	The ferry terminal is in	Przystań promowa jest za
+54	The shuttle terminal is in	Terminal pociągu samochodowego jest za
+55	on the right	po prawej.
+56	on the left.	po lewej.
+57	on your right.	po prawej.
+58	on your left	po lewej.
+59	Straight ahead	prosto.
+60	On your right	po prawej
+61	on your left	po lewej
+62	Straight ahead	prosto
+63	Turn right	skręć w prawo.
+64	Turn left	skręć w lewo.
+65	Bear right	odbij w prawo.
+66	Bear left	odbij w lewo.
+67	Turn sharp right	skręć ostro w prawo.
+68	Turn sharp left	skręć ostro w lewo.
+69	Straight ahead	jedź prosto.
+70	If possible make a U-turn.	jeśli możesz, zawróć.
+71	Keep to the right.	trzymaj się prawej.
+72	Keep to the left.	trzymaj się lewej.
+73	Turn right	skręć w prawo
+74	turn left	skręć w lewo
+75	Bear right	odbij w prawo
+76	Bear left	odbij w lewo
+77	Turn sharp right	skręć ostro w prawo
+78	Turn sharp left	skręć ostro w lewo
+79	Straight ahead	jedź prosto
+80	If possible make a U-turn.	jeśli możesz, zawróć
+81	Keep to the right.	trzymaj się prawej
+82	Keep to the left.	trzymaj się lewej
+83	No.	
+84	Take the second right turn.	skręć w drugą w prawo.
+85	Take the second left turn.	skręć w drugą w lewo.
+86	Take the third right turn.	skręć w trzecią w prawo.
+87	Take the third left turn.	skręć w trzecią w lewo.
+88	at the second turning	w drugą przecznicę.
+89	at the third turning.	w trzecią przecznicę.
+90	Take the first street.	skręć w pierwszą ulicę
+91	Take the second street.	skręć w drugą ulicę
+92	Take the 3rd Street.	skręć w trzecią ulicę
+93	at the end of the road	Na końcu drogi
+94	There is a rest area.	Przed tobą miejsce obsługi podróżnych. Czas na pit stop.
+95	There is a rest area.	Miejsce obsługi podróżnych
+96	Take the motorway entrance.	wjedź na autostradę.
+97	Take the motorway entrance	wjazd na autostradę
+98	Toll road entrance	wjazd na drogę płatną.
+99	toll road entrance	wjazd na drogę płatną
+100	There is a roundabout.	Przed tobą rondo.
+101	There is a roundabout.	Przed tobą rondo.
+102	at the roundabout	Na rondzie
+103	Take the exit.	zjedź.
+104	Take the exit.	zjedź
+105	Take the	zjedź
+106	next	najbliższym
+107	First	pierwszym
+108	Second	drugim
+109	Third	trzecim
+110	4th	czwartym
+111	Fifth	piątym
+112	6	szóstym
+113	7	siódmym
+114	8	ósmym
+115	9th	dziewiątym
+116	10	dziesiątym
+117	11	jedenastym
+118	12th	dwunastym
+119	exit	zjazdem.
+120	exit	zjazdem
+121	50 meters	50 metrów
+122	100 meters	100 metrów
+123	150 meters	150 metrów
+124	200 meters	200 metrów
+125	about 300 meters.	około 300 metrów
+126	about 400 meters.	około 400 metrów
+127	about 500 meters.	około 500 metrów
+128	about 600 meters.	około 600 metrów
+129	about 700 meters.	około 700 metrów
+130	about 800 meters	około 800 metrów
+131	about 900 meters.	około 900 metrów
+132	about one kilometer.	około kilometr
+133	about 2 km.	około 2 kilometry
+134	about 3 km.	około 3 kilometry
+135	about 4 km.	około 4 kilometry
+136	about 5 km	około 5 kilometrów
+137	About 6 km.	około 6 kilometrów
+138	about 7 km.	około 7 kilometrów
+139	about 8 kilometers.	około 8 kilometrów
+140	about 9 kilometers	około 9 kilometrów
+141	about 10 kilometers.	około 10 kilometrów
+142	about 15 kilometers	około 15 kilometrów
+143	about 20 kilometers.	około 20 kilometrów
+144	about 25 kilometers	około 25 kilometrów
+145	about 30 km.	około 30 kilometrów
+146	about 35 km	około 35 kilometrów
+147	about 40 km.	około 40 kilometrów
+148	about 45 km.	około 45 kilometrów
+149	about 50 kilometers	około 50 kilometrów
+150	about 55 kilometers	około 55 kilometrów
+151	about 60 km	około 60 kilometrów
+152	about 65 km.	około 65 kilometrów
+153	about 70 km.	około 70 kilometrów
+154	50 yards	50 jardów
+155	100 yards	100 jardów
+156	150 yards	150 jardów
+157	200 yards	200 jardów
+158	about 300 yards.	około 300 jardów
+159	about 400 yards.	około 400 jardów
+160	about 500 yards.	około 500 jardów
+161	about 600 yards.	około 600 jardów
+162	about 700 yards.	około 700 jardów
+163	about 800 yards.	około 800 jardów
+164	about 900 yards.	około 900 jardów
+165	About one mile.	około milę
+166	about one and a half miles.	około półtorej mili
+167	about two miles	około 2 mile
+168	about two and a half miles.	około dwie i pół mili
+169	about three miles	około 3 mile
+170	about three and a half miles	około trzy i pół mili
+171	about 4 miles	około 4 mile
+172	about four and a half miles.	około cztery i pół mili
+173	about 5 miles	około 5 mil
+174	about 6 miles	około 6 mil
+175	about seven miles	około 7 mil
+176	about 8 miles	około 8 mil
+177	about 9 miles	około 9 mil
+178	about 10 miles	około 10 mil
+179	About 15 miles	około 15 mil
+180	about 20 miles	około 20 mil
+181	about 25 miles	około 25 mil
+182	about 30 miles	około 30 mil
+183	about 35 miles	około 35 mil
+184	about 40 miles	około 40 mil
+185	about 45 miles	około 45 mil
+186	about 50 miles	około 50 mil
+187	in	Za
+188	in about	Za około
+189	50 meters	50 metrów
+190	100 meters	100 metrów
+191	150 meters	150 metrów
+192	200 meters	200 metrów
+193	300 meters	300 metrów
+194	400 meters	400 metrów
+195	500 meters	500 metrów
+196	600 meters	600 metrów
+197	700 meters	700 metrów
+198	800 meters.	800 metrów
+199	900 meters	900 metrów
+200	1 km	kilometr
+201	2 km	2 kilometry
+202	3 km	3 kilometry
+203	4 km	4 kilometry
+204	5 km	5 kilometrów
+205	6 km	6 kilometrów
+206	7 kilometers	7 kilometrów
+207	8 km	8 kilometrów
+208	9 km	9 kilometrów
+209	10 km	10 kilometrów
+210	15 km	15 kilometrów
+211	20 km	20 kilometrów
+212	25 km	25 kilometrów
+213	30 km	30 kilometrów
+214	35 km	35 kilometrów
+215	40 km	40 kilometrów
+216	45 km	45 kilometrów
+217	50 km	50 kilometrów
+218	55 km	55 kilometrów
+219	60 km	60 kilometrów
+220	65 km	65 kilometrów
+221	70 kilometers	70 kilometrów
+222	50 yards	50 jardów
+223	100 yards	100 jardów
+224	150 yards	150 jardów
+225	200 yards	200 jardów
+226	300 yards	300 jardów
+227	400 yards	400 jardów
+228	500 yards	500 jardów
+229	600 yards	600 jardów
+230	700 yards	700 jardów
+231	800 yards	800 jardów
+232	900 yards	900 jardów
+233	One mile	milę
+234	one and a half miles	półtorej mili
+235	two miles	2 mile
+236	2.5 miles	dwie i pół mili
+237	3 miles	3 mile
+238	3.5 miles	trzy i pół mili
+239	4 miles	4 mile
+240	4.5 miles	cztery i pół mili
+241	5 miles	5 mil
+242	6 miles	6 mil
+243	7 miles	7 mil
+244	8 miles	8 mil
+245	9 miles	9 mil
+246	10 miles	10 mil
+247	15 miles	15 mil
+248	20 miles	20 mil
+249	25 miles	25 mil
+250	30 miles	30 mil
+251	35 miles	35 mil
+252	40 miles	40 mil
+253	45 miles	45 mil
+254	50 miles	50 mil
+255	Please abide the traffic regulations ahead.	Przestrzegaj przepisów na drodze przed tobą.
+256	Follow	Kieruj się na
+257	onto	na
+258	for	w stronę
+259	towards	w kierunku
+260	There is a tall booth.	Przed tobą bramki. Przygotuj mikropłatność.
+261	Railway crossing	Przejazd kolejowy. Nie testuj na produkcji.
+262	Look out for children.	Uwaga na dzieci.
+263	Speed limit exceeded	Przekroczona prędkość. To nie jest benczmark.
+264	Speed camera	Fotoradar. Uśmiech do kamery.
+265	Speed drop	Zwolnij.
+266	Please proceed to the highlighted route.	Wróć na podświetloną trasę.
+267	Destination is not on a known road.	Cel nie leży na znanej drodze.
+268	Waypoint 1 is not on a known road.	Punkt pośredni jeden nie leży na znanej drodze.
+269	Waypoint 2 is not on a known road.	Punkt pośredni dwa nie leży na znanej drodze.
+270	Waypoint 3 is not on a known road.	Punkt pośredni trzy nie leży na znanej drodze.
+271	Waypoint 4 is not on a known road.	Punkt pośredni cztery nie leży na znanej drodze.
+272	Waypoint 5 is not on a known road.	Punkt pośredni pięć nie leży na znanej drodze.
+273	System will guide you to the closest road.	Poprowadzę cię do najbliższej drogi.
+274	Data not available for the complete route.	Brak danych dla całej trasy. Cztery zero cztery.
+275	Guidance will be given to nearest point to your destination.	Poprowadzę cię do punktu najbliżej celu.
+276	Route has a time restricted road.	Trasa zawiera drogę z ograniczeniem czasowym.
+277	Route calculation is only possible via a closed road.	Trasę da się wyznaczyć tylko przez zamkniętą drogę.
+278	Route is only possible through an avoid area.	Trasa prowadzi tylko przez obszar unikany. W grafie nie ma innej ścieżki.
+279	Route has a seasonally restricted road.	Trasa zawiera drogę zamykaną sezonowo.
+280	Please observe regulations.	Przestrzegaj przepisów.
+281	guidance will end	Prowadzenie zakończy się.
+282	There is a time-restricted road.	Przed tobą droga z ograniczeniem czasowym.
+283	There is a closed road.	Przed tobą zamknięta droga.
+284	There is a seasonally restricted road.	Przed tobą droga zamykana sezonowo.
+285	Please observe the traffic regulations ahead.	Przestrzegaj przepisów na drodze przed tobą.
+286	Keep to the right lane	Trzymaj się prawego pasa.
+287	Keep to the left lane.	Trzymaj się lewego pasa.
+288	Keep to the middle lane.	Trzymaj się środkowego pasa.
+289	Keep to the right-hand lane.	Trzymaj się prawego pasa.
+290	Keep to the left-hand lane.	Trzymaj się lewego pasa.
+291	Keep to the middle lane.	Trzymaj się środkowego pasa.
+292	2 lanes	dwóch pasów
+293	3 lanes	trzech pasów
+294	Keep to the	Trzymaj się
+295	Lane	pasa
+296	from the right	od prawej
+297	from the left	od lewej
+298	Oh	
+299	Two	
+300	in order to	aby
+301	The person you are calling is currently driving.	Osoba, do której dzwonisz, właśnie prowadzi.
+302	A	a
+303	B	be
+304	C	ce
+305	D	de
+306	E	e
+307	F	ef
+308	G	gie
+309	H	ha
+310	I	i
+311	J	jot
+312	K	ka
+313	L	el
+314	M	em
+315	N	en
+316	O	o
+317	P	pe
+318	Q	ku
+319	R	er
+320	S	es
+321	T	te
+322	U	u
+323	V	fał
+324	W	wu
+325	X	iks
+326	Y	igrek
+327	Z	zet
+328	A	a
+329	B	be
+330	C	ce
+331	D	de
+332	E	e
+333	F	ef
+334	G	gie
+335	H	ha
+336	I	i
+337	J	jot
+338	K	ka
+339	L	el
+340	M	em
+341	N	en
+342	O	o
+343	P	pe
+344	Q	ku
+345	R	er
+346	S	es
+347	T	te
+348	U	u
+349	V	fał
+350	W	wu
+351	X	iks
+352	Y	igrek
+353	Z	zet
+354	SS	
+355	I'd see	
+356	DN	
+357	0	zero
+358	1	jeden
+359	2	dwa
+360	3	trzy
+361	4	cztery
+362	5	pięć
+363	6	sześć
+364	7	siedem
+365	8	osiem
+366	9	dziewięć
+367	10	dziesięć
+368	11	jedenaście
+369	12	dwanaście
+370	13	trzynaście
+371	14	czternaście
+372	15	piętnaście
+373	16	szesnaście
+374	17	siedemnaście
+375	18	osiemnaście
+376	19	dziewiętnaście
+377	20	dwadzieścia
+378	30	trzydzieści
+379	40	czterdzieści
+380	50	pięćdziesiąt
+381	60	sześćdziesiąt
+382	70	siedemdziesiąt
+383	80	osiemdziesiąt
+384	90	dziewięćdziesiąt
+385	100	sto
+386	200	dwieście
+387	300	trzysta
+388	400	czterysta
+389	500	pięćset
+390	600	sześćset
+391	700	siedemset
+392	800	osiemset
+393	900	dziewięćset
+394	1000	tysiąc
+395	2000	dwa tysiące
+396	3000	trzy tysiące
+397	4000	cztery tysiące
+398	5000	pięć tysięcy
+399	6000	sześć tysięcy
+400	7000	siedem tysięcy
+401	8000	osiem tysięcy
+402	9000	dziewięć tysięcy
+403	0	zero
+404	1	jeden
+405	2	dwa
+406	3	trzy
+407	4	cztery
+408	5	pięć
+409	6	sześć
+410	7	siedem
+411	8	osiem
+412	9	dziewięć
+413	10	dziesięć
+414	11	jedenaście
+415	12	dwanaście
+416	13	trzynaście
+417	14	czternaście
+418	15	piętnaście
+419	16	szesnaście
+420	17	siedemnaście
+421	18	osiemnaście
+422	19	dziewiętnaście
+423	20	dwadzieścia
+424	30	trzydzieści
+425	40	czterdzieści
+426	50	pięćdziesiąt
+427	60	sześćdziesiąt
+428	70	siedemdziesiąt
+429	80	osiemdziesiąt
+430	90	dziewięćdziesiąt
+431	100	sto
+432	200	dwieście
+433	300	trzysta
+434	400	czterysta
+435	500	pięćset
+436	600	sześćset
+437	700	siedemset
+438	800	osiemset
+439	900	dziewięćset
+440	1000	tysiąc
+441	2000	dwa tysiące
+442	3000	trzy tysiące
+443	4000	cztery tysiące
+444	5000	pięć tysięcy
+445	6000	sześć tysięcy
+446	7000	siedem tysięcy
+447	8000	osiem tysięcy
+448	9000	dziewięć tysięcy
+449	Warning	Uwaga!
+450	approaching	zbliżasz się:
+451	accident	wypadek
+452	Bad road condition	zły stan drogi
+453	Reduced visibility	ograniczona widoczność
+454	Road closed	droga zamknięta
+455	dangerous traffic situation	niebezpieczna sytuacja na drodze
+456	Dangerous vehicle	niebezpieczny pojazd
+457	Traffic lights not working.	nie działa sygnalizacja świetlna
+458	delay	opóźnienie
+459	major event	duża impreza
+460	dangerous transport vehicles	transport materiałów niebezpiecznych
+461	Vehicle travelling in wrong direction	pojazd jadący pod prąd
+462	Road obstruction	przeszkoda na drodze
+463	Lane restriction	zwężenie pasa
+464	Queuing traffic	korek
+465	vehicle related restrictions	ograniczenia dla pojazdów
+466	Roadworks	roboty drogowe
+467	severe weather	trudne warunki pogodowe
+468	slippery road	śliska nawierzchnia
+469	slow traffic	wolny ruch
+470	Smog alert	alarm smogowy
+471	stationary traffic	ruch stoi. Jak kolejka do bilda.
+472	strong winds	silny wiatr
+473	in	Za
+474	in about	Za około
+475	You are entering?	Wjeżdżasz do
+476	Albania	Albanii
+477	Andorra	Andory
+478	Austria	Austrii
+479	Belarus	Białorusi
+480	Belgium	Belgii
+481	Bosnia and Herzegovina	Bośni i Hercegowiny
+482	Bulgaria	Bułgarii
+483	Croatia	Chorwacji
+484	Cyprus	Cypru
+485	Czech Republic	Czech
+486	Denmark	Danii
+487	United Kingdom	Wielkiej Brytanii
+488	Estonia	Estonii
+489	Finland	Finlandii
+490	France	Francji
+491	Germany	Niemiec
+492	Gibraltar	Gibraltaru
+493	Greece	Grecji
+494	Guernsey	Guernsey
+495	Hungary	Węgier
+496	Ireland	Irlandii
+497	Italy	Włoch
+498	Jersey	Jersey
+499	Latvia	Łotwy
+500	Lichtenstein	Liechtensteinu
+501	Lithuania	Litwy
+502	Luxembourg	Luksemburga
+503	Macedonia	Macedonii
+504	Isle of Man	Wyspy Man
+505	Moldova	Mołdawii
+506	Monaco	Monako
+507	The Netherlands	Holandii
+508	Norway	Norwegii
+509	Poland	Polski. Witaj w domu.
+510	Portugal	Portugalii
+511	Romania	Rumunii
+512	Russia	Rosji
+513	San Marino	San Marino
+514	Serbia Montenegro	Serbii i Czarnogóry
+515	Slovakia	Słowacji
+516	Slovenia	Słowenii
+517	Spain	Hiszpanii
+518	Sweden	Szwecji
+519	Switzerland	Szwajcarii
+520	Vatican	Watykanu
+521	Turkey	Turcji
+522	Ukraine	Ukrainy
+523	Serbia	Serbii
+524	Montenegro	Czarnogóry
+525	Turn right now.	Teraz skręć w prawo.
+526	Turn left now	Teraz skręć w lewo.
+527	Bear right now.	Teraz odbij w prawo.
+528	Bear left now.	Teraz odbij w lewo.
+529	Turn sharp right now	Teraz skręć ostro w prawo.
+530	Turn sharp left now	Teraz skręć ostro w lewo.
+531	If possible, make a u-turn now.	Jeśli możesz, teraz zawróć.
+532	Straight ahead now	Teraz prosto.
+533	Keep to the right now.	Teraz trzymaj się prawej.
+534	Keep to the left now.	Teraz trzymaj się lewej.
+535	Continue straight ahead.	Jedź dalej prosto.
+536	Continue straight ahead.	Jedź dalej prosto.
+537	Continue straight ahead now.	Teraz jedź dalej prosto.
+538	(dog barking)	
+539	(baby crying)	
+540	[Music]	
+541	[MUSIC]	
+542	[Music]	
+543	[Music]	
+544	[Music]	
+545	[Music]	
+546	(drum beats)	
+547	[Music]	
+548	[Music]	
+549	[Music]	
+550	[MUSIC]	
+551	[Music]	
+552	(bell dings)	
+553	[phone ringing]	
+554	[Music]	
+555	.	
+556	[ [ [ [ [ [ [ [ [ [ [ [ [ [ [ [ [ [ [	
+557	(phone ringing)	
+558	Waypoint is not on a known road.	Punkt pośredni nie leży na znanej drodze.
+559	Traffic conditions have changed. Do you accept new route?	Zmieniły się warunki na drodze. Akceptujesz nową trasę? Merdżujemy?
+560	Traffic information	Informacja drogowa.
+561	Warning, severe traffic incident.	Uwaga, poważne zdarzenie na drodze.
+562	Approaching incident.	Zbliżasz się do zdarzenia.
+563	ending route guidance	Kończę prowadzenie. Proces zakończony z kodem zero.
+564	incident	zdarzenie
+565	about 75 km.	około 75 kilometrów
+566	about 80 km.	około 80 kilometrów
+567	about 85 km.	około 85 kilometrów
+568	about 90 km.	około 90 kilometrów
+569	about 95 km.	około 95 kilometrów
+570	about 100 km.	około 100 kilometrów
+571	75 km	75 kilometrów
+572	80 km	80 kilometrów
+573	85 km	85 kilometrów
+574	90 km	90 kilometrów
+575	95 km	95 kilometrów
+576	100 kilometers	100 kilometrów
+577	The destination is off the main road. The guidance will finish by the nearest main road.	Cel leży poza główną drogą. Prowadzenie skończy się na najbliższej głównej drodze.
+578	Please pay attention to the vehicle merging from the right.	Uwaga na pojazd włączający się do ruchu z prawej.
+579	Please pay attention to the vehicle merging from the left.	Uwaga na pojazd włączający się do ruchu z lewej.
+580	Roads with time restriction are also shown.	Pokazuję też drogi z ograniczeniem czasowym.
+581	75 km	75 kilometrów
+582	80 km	80 kilometrów
+583	85 km	85 kilometrów
+584	90 km	90 kilometrów
+585	95 km	95 kilometrów
+586	100 km	100 kilometrów
+587	* * * * * * * * * *	
+588	(beep)	
+589	Connect to Information Centre	Łączę z centrum informacji.
+590	Low battery charge	Niski poziom baterii.
+591	Very low battery charge	Bardzo niski poziom baterii. Grozi kernel panik.
+592	Power output is being limited.	Moc jest ograniczona. Tryb oszczędny, jak laptop na pięciu procentach.
+593	You might not be able to reach destination.	Możesz nie dojechać do celu. Bez gwarancji, jak w licencji em aj ti.
+594	Press button to check	Naciśnij przycisk, aby sprawdzić.
+595	Search for nearest charging station.	Wyszukaj najbliższą ładowarkę.
+596	(dramatic music)	
+597	( ( ( ( (	
+598	[ [ [ [	
+599	[ [ [ [ [	
+600	[ [ [ [ [	
+601	[ [ [ [ [ [	
+602	[buzzing]	
+603	(buzzing)	
+604	Phone	
+605	navigation	
+606	Phone book	
+607	Call History	
+608	handset memory	
+609	dial number	
+610	dial number	
+611	incoming calls.	
+612	outgoing calls	
+613	missed calls	
+614	dial	
+615	change number	
+616	Home	
+617	a dress book	
+618	previous destinations	
+619	Yes	
+620	No	
+621	Go back.	
+622	[buzzing	
+623	[buzzing	
+624	Please say dial number, phone book, handset memory or call history.	
+625	Please say "Come on"	
+626	Go back.	
+627	There is no phone connected.	
+628	Push the phone button to connect a phone.	
+629	The phone book is empty.	
+630	Phone book	
+631	Please say an item number from the displayed list.	
+632	Please say a number.	
+633	Please say dial.	
+634	Diling	
+635	showing matching entries	
+636	Call History	
+637	Please say incoming calls or outgoing calls.	
+638	There are no incoming calls.	
+639	incoming calls.	
+640	There are no outgoing calls.	
+641	outgoing calls	
+642	There are no missed calls.	
+643	missed calls	
+644	The handset memory has not been transferred.	
+645	Loading handset memory	
+646	Please wait.	
+647	handset memory	
+648	Please say a stored name.	
+649	dial number	
+650	change number	
+651	dial number	
+652	Please say the phone number.	
+653	Please say more numbers or say dial or change number.	
+654	Please say dial or change number.	
+655	To resume from the paused point, push the talk button again.	
+656	Voice recognition has been cancelled.	
+657	Poor status has been active for too long.	
+658	The function is disabled during data transmission.	
+659	Phone is disconnected	
+660	Please speak a little louder.	
+661	Please speak a little quieter.	
+662	Please speak after the tone.	
+663	Please repeat the command	
+664	Is that correct?	
+665	Please say yes or no.	
+666	Sorry	
+667	Phone	
+668	navigation	
+669	dial	
+670	Home	
+671	a dress book	
+672	previous destinations	
+673	Yes	
+674	No	
+675	Star	
+676	Hush	
+677	plus	
+678	0	
+679	1	
+680	Two	
+681	3	
+682	full	
+683	5	
+684	6	
+685	7	
+686	8	
+687	9	
