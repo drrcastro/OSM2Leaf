@@ -1,0 +1,19 @@
+# BICON001.DAT for the Poland card: slot, source (badge PNG or slot:N = a factory icon), new code.
+# Codes 400-499 draw only with tools/landmark_kinds.py (fuel range always on); 900-1099
+# under Landmark Icons > Restaurant. The slot keeps its code when none is given.
+# The map icon codes must match osm2clarion profiles/poland.toml [icons] chains.
+# No InPost: parcel lockers would be on the map all the time (Marek 2026-12-19).
+1   bp.png          # 0x193
+2   shell.png       # 0x195
+3   orlen.png       # 0x1a1
+4   lidl.png        # 0x1a6
+5   biedronka.png   # 0x1aa
+6   zabka.png       # 0x1bc
+7   dino.png        # 0x1be
+8   kaufland.png    # 0x1cf
+9   ikea.png        # 0x1d9
+14  slot:18         0x384   # the generic restaurant moves down to free slots 15-17
+15  maxburgers.png  0x3c0
+16  mcdonalds.png   0x3c1
+17  burgerking.png  0x3c2
+18  slot:18         0x3c3   # spare, keeps the factory picture

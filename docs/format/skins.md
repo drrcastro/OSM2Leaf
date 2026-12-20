@@ -317,13 +317,24 @@ selection path and the Polish verdict are in
 [`../firmware/ui-strings.md`](../firmware/ui-strings.md); claims C-8090–C-8099,
 evidence EXP-2026-11-23-M1.49-ui-strings. Reader: `python3 tools/aui_strings.py`.
 
-## UI string chunks (EXP H155)
+## UI string chunks (EXP H155, H160)
 
 The menu texts of the EU 2011-2012 skin are 16 chunks from file offset
-0x754b4 to 0x1211b4: header `u32 size, u32 0x802, u32 0, u32 2, u16 id,
-u16 7, u32 8`, then frames `[u32 byte_length][UTF-16LE][pad to 4]` (25,031
-frames). Each chunk carries seven language blocks, PT ES IT NL DE FR EN, with
-unequal frame counts. A frame's byte length must not change: longer texts
-(also into the pad, or with the chunk size kept) break the UI.
-`tools/aui_translate.py` writes texts within that limit; the Polish set in
+0x754b4 to 0x1211b4. Each chunk is an object record (`u24 size`, type 0):
+header `u32 size, u32 0x802, u32 0, u32 2, u16 strings per language,
+u16 7 (languages), u32 8`, then seven language blocks PT ES IT NL DE FR EN of
+exactly that many strings (150 in 14 chunks, 151 in two: 16,814 strings).
+A string is `[u32 byte_length][UTF-16LE][u16 NUL][zero pad to 4]`: the NUL
+belongs to the frame, so a text whose byte length is a multiple of 4 is
+followed by 4 zero bytes (all 7,317 such texts of EU 2011 are).
+
+H155 read the frames without the NUL (pad to 4 only), saw those 4 zero bytes
+as empty texts (25,031 frames, unequal block counts) and found that a text one
+character longer broke the UI. That was the missing NUL, not a length limit
+(H160): a text of any length works when its frame ends with the NUL. The
+chunk must keep its size and offset, with the rest of it zero fill: a skin in
+which the records after the chunks moved (chunk size written again, section 2
+shifted, section 3 kept) does not load at all; the unit shuts down and starts
+again in a loop (H160 emulator run). The Polish set leaves 92 to 1,496 free
+bytes per chunk. `tools/aui_translate.py` writes the chunks so; the Polish set in
 the Italian slot is `skins/polish-ui/`.

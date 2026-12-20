@@ -2,8 +2,10 @@
 
 `pl-in-it-slot.tsv`: our own Polish texts for the menus of the EU 2011-2012
 player skin, written over the Italian language block. Rows are
-`chunk<TAB>frame<TAB>text`, `⏎` = newline. Each text is at most as long as
-the Italian text it replaces (longer texts break the UI, see the EXP).
+`chunk<TAB>string<TAB>text`, `string` counted inside the language block,
+`⏎` = newline. Texts may be longer than the Italian ones (EXP H160: the frame
+needs its NUL, then any length works); a label is kept at most as long as the
+longest factory language of the same string, so it fits its button.
 
 On the unit: Settings > Other > Language > Select language > the sixth row
 (it reads "Polski" after the change). Guidance voice in that setting comes
@@ -12,7 +14,8 @@ from `SPEECH/IT`; put the English (BE) archives there with
 
 ```bash
 python3 tools/aui_translate.py apply substance.skn skins/polish-ui/pl-in-it-slot.tsv -o pl.skn
-python3 tools/aui_translate.py show substance.skn 8 560 20   # look at frames
+python3 tools/aui_translate.py show substance.skn 8 0 20      # Italian strings 0..19 of chunk 8
+python3 tools/aui_translate.py show substance.skn 8 0 20 --slot en
 ```
 
 Country names: `countries-pl.tsv` with `tools/icode_names.py` (Italian frame of

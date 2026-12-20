@@ -110,3 +110,84 @@ Map icons are layer-25 points of type `0x00ff` with a side entry `0x2000 | code`
 
 Next: find the reader of BICON001 in Navi.exe and the check on a chain icon (gdb on the
 emulator, break on the read of the BICON table), before any badge can show on the map.
+
+## Addendum 2026-12-19 (2): the cause was our tool, badges show on the map
+
+Supersedes the two FACT lines above about chain slots and the "Next" line.
+
+- FACT: every PNG in `BICON001.DAT` is preceded by an 8-byte big-endian header
+  `u16 width, u16 height, u16 kind (0x1118), u16 code`, and a table entry's size runs up to
+  and including the next icon's header. The first `tools/bicon_badges.py` zeroed the whole
+  table room, so it wiped the header of icon i+1. In bc6-bc8 that was the header of the
+  chain slot after the one we changed; the unit then found no entry for that code and drew
+  the generic icon. Slot 21 "worked" because slot 22 sits after it and the code we tested
+  (0x0dac) is slot 21's own header. There is no check on chain icons.
+- FACT (Navi.exe fn 0x413ed8, ICLDLL `ICL_setShuData`/`ICL_getShuIconData`, ICLDLL
+  0x03383244): ICLDLL binary-searches the icons by `code & 0x1fff`; codes must ascend with
+  the slot index. The codes can be changed freely within that order.
+
+Fixed tool: `tools/bicon_badges.py` keeps the header of the next icon, writes width/height
+of the badge and can set the code (`INDEX=badge.png@CODE`); the selftest builds a BICON with
+headers and checks that the next header survives and that codes ascend.
+
+Run bc9 (sample: factory `BICON001.DAT` SHA-256 `f245f07c5ad6f01a…`, patched `54165b277cf397bf…`;
+tile `B48R058R.DAT` with icon points at levels 1 and 2 near 51.0839, 17.025-17.030;
+Landmark Icons Restaurant and Hotel on; drive al. Armii Krajowej west):
+
+```bash
+B=skins/green-grid/chain-badges
+python3 tools/bicon_badges.py write BICON001.DAT t9.DAT 14=generic_rest.png@0x384 \
+  15=$B/maxburgers.png@0x385 16=$B/mcdonalds.png@0x386 17=$B/burgerking.png@0x387 \
+  18=generic_rest.png@0x388 22=$B/zabka.png 23=$B/dino.png
+```
+
+(`generic_rest.png` = the factory PNG of slot 18, code 0x0384, copied to slot 14.)
+
+| Code | Slot | Drawn |
+| --- | --- | --- |
+| 0x0384 | 14 (factory generic PNG moved) | knife and fork |
+| 0x0385 | 15 | our MAX badge |
+| 0x0386 | 16 | our McD badge |
+| 0x0387 | 17 | our BK badge |
+| 0x0388 | 18 (generic PNG) | knife and fork |
+| 0x0dac | 21 (factory) | bed |
+| 0x0dad | 22 | our frog badge (palette PNG) |
+| 0x0db1 | 23 | our DINO badge (RGB + tRNS) |
+
+- FACT: our badges show on the map at 1/16 mi and 1/32 mi, as restaurants (new codes) and
+  as hotels (chain slots). RGB with tRNS and 8-bit palette PNGs both draw.
+- Seen: the corner pixels of every badge are drawn magenta: the tRNS key (255,0,255) is not
+  keyed. The factory chain icons use the same key and show the same magenta corners in bc2
+  (Best Western, balladins), so this is the emulator's blit, not our PNGs (the emulator also
+  draws the RGB555 key of the map POI icons, H154). Unchecked on the unit.
+- Fuel and shop codes are still never drawn on the map (bc2), so fuel stations, shops and
+  parcel lockers need a code under a kind the map draws (restaurant, hotel, service area,
+  charging, hospital).
+
+Next: osm2clarion step that writes facility icon points for Poland (OSM amenity + brand to
+code), and a BICON built from the badge list with matching codes.
+
+## Addendum 2026-12-19 (3): free codes, and icons for a whole voivodeship from OSM
+
+Run bc10 (BICON: slot 14 generic @0x384, 15-17 MAX/McD/BK @0x3c0-0x3c2, 18 generic @0x3c3,
+22 frog @0xdaf, 23 DINO @0xdb0; points 0x384, 0x3c0-0x3c2, 0x385, 0xdac, 0xdaf, 0xdb0):
+
+- FACT: codes outside the card's sub-lists (0x3c0-0x3c2, 0xdaf, 0xdb0) draw their badges,
+  so chain badges need not take a cuisine or hotel-chain code. 0x385, now without an entry,
+  draws the generic knife and fork.
+
+Run bc11: osm2clarion fork branch `map-icons` (`tools/map_icons.py`, area step `icons`,
+`[build] map_icons`, `[icons] chains`) on `dolnoslaskie.osm.pbf`: 6,788 icons (3,273
+restaurants, 2,028 hotels, 90 hospitals, 107 rest areas, 877 Żabka @0xdaf, 339 Dino @0xdb0,
+MAX/McD/BK), 10,047 points written at levels 1 and 2 of `B48R058R.DAT` (tile grows 91,904 B),
+same BICON as bc10:
+
+```bash
+map_icons.py extract dolnoslaskie.osm.pbf dl.json --chains chains.json
+map_icons.py write dl.json in/ out/
+```
+
+- FACT: the unit draws them in Wrocław at 1/16 and 1/8 mi (restaurants, frogs, DINO).
+- Seen: London (factory card) is as dense; at 1/8 mi icons overlap, as on the factory map.
+
+Screens: project files `osm2leaf/odznaki-2026-12-19/` (bc9, bc10, bc11).

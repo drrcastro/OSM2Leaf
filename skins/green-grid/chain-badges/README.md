@@ -7,15 +7,25 @@ with its name in plain letters, or a small picture (a frog, a ladybird). No chai
 copied. `src/make.py OUTDIR` draws them again (needs Pillow); pictures are saved as
 32-colour palette PNGs so they fit a factory icon's room.
 
+For the Poland card (EXP H158, H159):
+
 ```bash
-python3 tools/bicon_badges.py show BICON001.DAT
-python3 tools/bicon_badges.py write BICON001.DAT OUT.DAT 2=skins/green-grid/chain-badges/orlen.png ...
+python3 tools/bicon_badges.py write BICON001.DAT OUT.DAT --list skins/green-grid/chain-badges/bicon-pl.txt
 python3 tools/imgpatch.py --image CARD.img --file BICON001/BICON001.DAT --from OUT.DAT
+python3 tools/landmark_kinds.py patch CARD.img --in-place     # the map draws the fuel range (400-499)
 ```
 
-Where the unit shows BICON icons (emulator, 2026-12-18/19, EXP H158): on the map for
-the five "Landmark Icons" kinds (charging station, restaurant, service area, hotel,
-hospital) and in the map preview of a POI list; fuel and shop codes are never drawn. The
-generic hotel slot 21 takes a replacement, but a chain slot whose bytes change falls back
-to the generic icon, even with another factory PNG in it. So these badges do not show on
-the map yet: the unit's check on a chain icon is still to be found.
+The icon points come from the osm2clarion fork (`[build] map_icons`, `[icons]` in
+`profiles/poland.toml`, branch `map-icons`); their codes must match `bicon-pl.txt`.
+
+Where the unit draws BICON icons (emulator, EXP H158/H159): on the map for the codes that
+Navi.exe fn 0x4c19e0 switches on: 900-1099 (Landmark Icons > Restaurant), 3500-3699
+(Hotel), 2000-2099 (Hospital), 3272 (Service Area), and 400-499 (petrol stations, no row
+on the Leaf, so only with `landmark_kinds.py`, then always). Fuel and shop chains therefore
+sit on fuel codes. InPost is drawn but not placed on the map (Marek: no need to see parcel
+lockers all the time). GreenWay chargers come from the charging layer, not from these icons.
+
+Every PNG in BICON001 has an 8-byte header (w, h, kind, code) before it, and the codes
+must ascend with the slot; `bicon_badges.py` keeps the headers and checks the order.
+Corners are transparent through the tRNS key (255,0,255), as on the factory icons; the
+emulator draws that key as magenta (factory icons too).

@@ -1,1651 +1,1770 @@
 # Polish UI texts for the Italian slot of the EU 2011-2012 substance.skn
 # (factory file SHA-256 69e101c68796d6e35f1cc507dc0d1c8f22ff77d5b7bb6d67ee3d838578d58621)
-# chunk<TAB>frame<TAB>text (⏎ = newline); our own translation, no vendor text
+# chunk<TAB>string<TAB>text: string = index inside the language block (150 or 151 per chunk),
+# ⏎ = newline; our own translation, no vendor text. Texts may be longer than the Italian ones;
+# a label is kept at most as long as the longest factory language of the same string.
 # apply: tools/aui_translate.py apply substance.skn THIS -o pl.skn
-0	429	Pon.
-0	431	Wt.
-0	440	Nd.
-0	461	Proszę czekać...
-0	465	Ten system nawigacji służy do przekazywania informacji⏎o drodze i pomaga dotrzeć do wybranego celu.⏎Korzystaj z niego tylko wtedy, gdy jest to bezpieczne.⏎Zawsze przestrzegaj przepisów ruchu drogowego.⏎Ten pojazd umożliwia dostęp do usług telematycznych, które wymagają⏎zbierania i przesyłania danych przetwarzanych przez⏎Nissan Motor Co., Ltd., dotyczących pojemności akumulatora,⏎efektywności jazdy oraz, w ograniczonych przypadkach,⏎położenia pojazdu.⏎Szczegóły w instrukcji obsługi pojazdu.
-0	466	Korzystaj z systemu tylko wtedy, gdy jest to bezpieczne.  Zawsze przestrzegaj przepisów ruchu drogowego.  Zobacz też instrukcję obsługi.
-0	467	Dotknij OK, by przyjąć.
-0	468	Menu
-0	470	Aktualizuj stacje
-0	471	Timer ładow.
-0	473	Stacja ładowania
-0	475	Ustawienia zabezpieczeń
-0	476	ID użytk.
-0	477	Hasło
-0	479	Ostrzeż. o niskiej baterii
-0	480	Rada ładowania
-0	482	ID jednostki
-0	483	Zasięg
-0	485	Powiadomienie o stanie ładowania
-0	487	Inne ustawienia
-0	489	Przypomnienie o czasie ładowania
-0	491	Zapisuj miejsca z przypomnieniem o ładowaniu
-0	493	Priorytet timerów
-0	494	Zmień nazwę
-0	495	Koniec
-0	496	% ładow.
-0	498	Timer
-0	502	Ustaw timer
-0	506	Timer klimat.
-0	508	Info o stacji
-0	510	Ograniczona moc
-0	512	Info energii
-0	514	Zużyta energia
-0	516	Aktualizuj stacje
-0	518	W pobliżu bieżącej pozycji
-0	519	Pokaż wszystkie
-0	521	Ustaw.
-0	522	W pobliżu celu
-0	524	Blisko domu
-0	525	W pobliżu punktu na mapie
-0	529	Włącz ustawienia zabezpieczeń
-0	530	ID użytk.
-0	531	Hasło
-0	533	Resetuj dane
-0	535	Zob.
-0	537	Szukaj stacji ładowania
-0	539	Powiad. e-mail
-0	541	Ustawienia zabezpieczeń
-0	542	Automatyczna aktualizacja stacji ładowania
-0	544	ID jednostki
-0	545	Wybierz dostawcę
-0	547	Prośba o pomoc operatora
-0	548	Zasięg⏎jazdy
-0	549	Aktualizuj⏎stacje
-0	551	Timer⏎ładow.
-0	553	Timer⏎klimat.
-0	555	Blisko celu
-0	556	Blisko etapu
-0	558	Historia
-0	560	Ostrzeżenia
-0	562	Inne ustawienia
-0	564	Ograniczona moc
-0	566	Ostrzeż. o niskiej baterii
-0	567	Rada ładowania
-0	569	Zapisuj miejsca z przypomnieniem o ładowaniu
-0	571	Przypomnienie o czasie ładowania
-0	573	Przypomn. o ładowaniu
-0	575	Komunikat końca ładowania
-0	576	Przywróć domyślne powiadomienia
-0	578	Automatycznie zapisuj używane stacje ładowania
-0	579	Priorytet timerów
-0	589	Ładuj przed włączeniem klimatyzacji
-0	590	Klimatyzacja przerywa ładowanie baterii
-0	591	Zmień nazwę
-0	592	Przenieś
-0	594	Usuń
-0	598	Synch.
-0	600	Ustaw. timera 1
-0	601	Ustaw. timera 2
-0	602	Dni timera
-0	604	Timer 1
-0	605	Timer 2
-0	606	% ładow.
-0	608	Koniec
-0	609	Czyść
-0	613	Tryb ładowania do 100%
-0	615	Tryb ładowania ograniczonego do 80%
-0	617	Stacja ładowania
-0	619	Rodzaj stacji
-0	621	Stacja szybkiego ładowania
-0	622	Stacja zwykłego ładowania
-0	624	To nie jest stacja ładowania
-0	626	W pobliżu punktu na mapie
-0	628	Powiadom. ogólne
-0	629	Oszczędność energii
-0	631	Info energii
-0	633	Pokaż stacje ładowania na mapie
-0	634	Stacje⏎w pobliżu
-0	635	Info⏎energii
-0	637	Szybkie ładowarki
-0	638	Stacje zwykłego ładowania
-0	642	Opcje wyszukiwania stacji ładowania
-0	643	Uwzględnij szybkie ładowarki
-0	644	Ustawienie danych logowania do CARWINGS
-0	645	Oprócz godziny rozpoczęcia można ustawić godzinę zakończenia i poziom ładowania
-0	647	Wybierz timer dla każdego dnia tygodnia
-0	648	Klimatyzacja włączy się przed wyjazdem
-0	650	Ustaw godzinę zakończenia ładowania
-0	651	Ustaw maksymalny poziom ładowania dla timera
-0	652	Wybierz czas przypomnienia o ładowaniu po dotarciu do stacji ładowania
-0	654	Wybierz, gdzie aktualizować stacje ładowania
-0	656	Wybierz rodzaje stacji zapisywanych automatycznie
-0	658	Wybierz ON, aby uwzględniać stacje szybkiego ładowania
-0	659	Moc jest ograniczona, aby ułatwić chłodzenie
-0	660	Niski stan baterii
-0	662	Szacowany zasięg
-0	664	Śred.
-0	665	Bieżąco
-0	666	Silnik
-0	669	Inne
-0	670	Łączenie
-0	672	Pon.
-0	674	Wt.
-0	676	Śr.
-0	678	Czw.
-0	680	Pt.
-0	682	Sob.
-0	684	Nd.
-0	686	Aktualizuj ładowarki
-0	687	Bardzo niski stan baterii.
-0	689	Wyłącz klim.
-0	691	Szukać ładowania w pobliżu pojazdu?
-0	692	Możesz nie dotrzeć do celu
-0	694	Bieżący zasięg:
-0	695	ID jedn.:
-0	697	Telefon TCU:
-1	456	Równoważne⏎zużycie
-1	457	Ok.
-1	468	Ostat.
-1	470	Ładuj przed włączeniem klimatyzacji
-1	471	Klimatyzacja przerywa ładowanie baterii
-1	473	Ograniczona moc
-1	475	Rada ładowania
-1	477	Następny timer
-1	478	Godzina
-1	479	Nd.
-1	481	Pon.
-1	483	Wt.
-1	485	Śr.
-1	487	Czw.
-1	489	Pt.
-1	491	Sob.
-1	493	Timer 1
-1	494	Timer 2
-1	497	Wyjazd
-1	499	Priorytet
-1	501	Timer ładow.
-1	503	Dni timera
-1	505	Timer nie jest ustawiony.
-1	506	Ustawić timer
-1	508	 jak niżej?
-1	510	Dni timera
-1	512	Ustaw godzinę wyjazdu
-1	513	Timer klimat.
-1	515	Godz. startu
-1	517	Koniec
-1	518	Poziom ładowania
-1	520	Czas pełnego ładowania (100%)
-1	525	Timer nie jest ustawiony.
-1	526	Wprowadź godzinę ZAKOŃCZENIA
-1	528	Wprowadź godzinę ROZPOCZĘCIA
-1	529	Powiększ, aby łatwiej wybrać cel na mapie.
-1	531	Ograniczanie mocy silnika
-1	532	Moc ograniczona z powodu niskiej temp. baterii.
-1	533	Naładuj baterię.
-1	534	Moc ograniczona z powodu niskiej temp. baterii.
-1	535	Moc silnika przywrócona⏎po wzroście temp. baterii.
-1	536	Moc silnika jest ograniczana⏎z powodu temperatury podzespołów
-1	537	Jedź spokojnie, aby⏎schłodzić podzespoły.
-1	538	Pojazd wymaga przeglądu.
-1	540	Skontaktuj się z dealerem.
-1	558	Ok.
-1	560	 h
-1	563	Ok.
-1	565	 h
-1	567	Ok.
-1	571	Timer ładow.
-1	573	Zasięg pokazywany po dotarciu do celu/etapu
-1	574	Timer klimat.
-1	576	Czas ładowania do 80%
-1	584	Adres:
-1	586	Telefon:
-1	587	Opłata za ładowanie:
-1	589	Płatny
-1	592	Publ. Use' :
-1	594	Dostępna
-1	595	Niedostępna
-1	596	Otwarta całą dobę: Tak
-1	597	Zamkn.:
-1	598	stacje
-1	600	Powiększ, aby wybrać etap z mapy.
-1	603	Gniazdo domowe
-1	634	Włącz klim.
-1	635	OK
-1	639	Szybk.:
-1	640	Zwykłe:
-1	642	Gniazdo przem. niebieskie 3-pin
-1	644	Zresetować średnie zużycie energii?
-1	646	Średnie zużycie energii zostało zresetowane.
-1	650	 Stacje ładowania zostały zaktualizowane.
-1	651	Brak nowych stacji ładowania w obszarze wyszukiwania.
-1	653	Zresetować wszystko?
-1	654	Nazwa użytkownika i hasło muszą zostać wysłane do centrum w celu aktywacji.  Wysłać teraz?
-1	656	Reset zakończony.
-1	657	Ustawienia zabezpieczeń włączone.
-1	658	Nie udało się połączyć z centrum.
-1	659	Połączenie nieudane, spróbować ponownie?
-1	660	Bardzo niski stan baterii.⏎Szukać pobliskiej stacji ładowania?
-1	664	 zapisano jako nową stację ładowania.
-1	666	AWARIA ZASILANIA⏎Bezpiecznie zjedź na pobocze i natychmiast zatrzymaj pojazd.⏎Zaciągnij hamulec postojowy.
-1	667	AWARIA ZASILANIA⏎Zatrzymaj pojazd w bezpiecznym miejscu.⏎Nie kontynuuj jazdy.⏎Skontaktuj się z dealerem.
-1	671	 Zaktualizowano stacje ładowania w pobliżu domu.
-1	672	Bardzo niski stan baterii, zasięgu nie można pokazać na mapie.
-1	673	Informacja niedostępna, ponieważ cel jest dalej niż bieżący zasięg.
-1	675	Dodać jako⏎etap
-1	678	Dodać do celu?
-1	679	Zapisz przypomnienie o stacji ładowania przed włączeniem tej funkcji.
-1	680	Przywrócić wszystkie ustawienia domyślne?
-1	682	Potwierdzić poniższy program ładowania?
-1	683	Usunąć stację ładowania
-2	401	Śred.
-2	430	Ustawienia zapisane.
-2	433	 zapis. nr
-2	436	Stacja ładowania
-2	437	 usunięta.
-2	439	Brak dostępu do ustawień⏎timera.  Wyłącz⏎pojazd i włącz go ponownie, potem⏎spróbuj jeszcze raz.  Jeśli problem⏎nie ustąpi, skontaktuj się z dealerem.⏎Bieżąca godzina:
-2	442	Brak dostępu do ustawień⏎timera.  Wyłącz⏎pojazd i włącz go ponownie, potem⏎spróbuj jeszcze raz.  Jeśli problem⏎nie ustąpi, skontaktuj się z dealerem.⏎Bieżąca godzina:
-2	445	Timer nie jest ustawiony.  Przejdź do ustawień timera.
-2	446	Timer
-2	447	 nie jest ustawiony.  Przejdź do ustawień timera.
-2	450	Brak dostępu do ustawień⏎timera.  Wyłącz⏎pojazd i włącz go ponownie, potem⏎spróbuj jeszcze raz.  Jeśli problem⏎nie ustąpi, skontaktuj się z dealerem.⏎Bieżąca godzina:
-2	453	Ustaw włącznik zasilania pojazdu w pozycji ON, aby użyć tej funkcji.
-2	455	Ustawienia zostały włączone.
-2	457	Anulowano.
-2	458	Synchroniz. zegarów
-2	460	Zegary zsynchronizowane.⏎Bieżąca godzina:
-2	464	Godzina:
-2	466	Zegar systemu:
-2	467	Godzina:
-2	469	Połączyć się z centrum, aby zaktualizować stacje ładowania?
-2	470	Przywrócono ustawienia domyślne.
-2	472	Zegar timera różni się od zegara nawigacji GPS.  Zalecamy ustawienie zegara timera według GPS.
-2	473	Wyłączyć timer
-2	475	Nie ustawiono godziny startu ani końca.  Ustaw co najmniej jedną z nich.
-2	477	Funkcja niedostępna podczas aktualizacji zasięgu.
-2	482	Ogrzew. szyby OFF
-2	483	Ogrzew. szyby ON
-2	485	Powietrze z.
-2	487	Obieg wew
-2	491	Klimatyzacja OFF
-2	495	Stan
-2	500	Głośność i dźwięki
-2	505	Tryb odtw.
-2	507	Ustaw. ekranu
-2	511	Ustaw.
-2	515	Menu
-2	517	Tryb odtw.
-2	524	Utw.
-2	525	Artyści
-2	529	Kompozytor
-2	530	Ustaw. zaawans.
-2	534	Powtórz
-2	537	Losowo
-2	538	PŁYTA
-2	539	Wszyscy wykonawcy
-2	540	Wszystkie alb.
-2	541	Wszystkie ut.
-2	545	Odśwież listę stacji radiowych
-2	548	Ekran
-2	551	Odtwarzaj
-2	553	Głośność CARWINGS
-2	556	Gł. TA
-2	557	Gł. dzwonka tel.
-2	563	Gł. wg prędk.
-2	564	Ustawienia
-2	575	Gł. tel. przych.
-2	577	Gł. tel. wych.
-2	578	Menu
-2	583	Artyści
-2	585	Utw.
-2	588	Kompozytor
-2	589	Wróć
-2	591	Powtórz utwór
-2	593	Odtwa-⏎rzanie
-2	595	Powtórz folder
-2	596	MIX folder
-2	598	Głośność
-2	600	Głośn. TA
-2	601	Normal.
-2	602	MIX wsz.
-2	603	Losowo
-2	604	Powtórz
-2	607	Utw.
-2	609	1
-2	611	Wsz.
-2	612	Niska
-2	614	Wys.
-2	616	Wszystkie alb.
-2	617	Wszystkie ut.
-2	618	Wszyscy wykonawcy
-2	619	Powt. OFF
-2	621	Powtórz wszystkie utw.
-2	623	Powtórz 1 utwór
-2	625	Powtórz grupę
-2	629	MIX wszystkie ut.
-2	630	MIX grupa
-2	632	Kanał
-2	634	Wybór PTY
-2	636	Wyjmij płytę
-2	638	Proszę czekać
-2	639	Wysuń płytę
-2	641	Błąd odczytu płyty
-2	643	Brak płyty
-2	645	Ładowanie płyty
-2	646	Odczyt płyty
-2	647	Obrazy przywrócone po zatrzymaniu pojazdu.
-3	376	Artysta
-3	460	Brak pamięci USB
-3	461	Sprawdź pamięć USB lub iPoda
-3	463	Odczyt pamięci USB
-3	464	Nie można odtworzyć
-3	469	MIX folder
-3	471	Powtórz folder
-3	472	Powtórz utwór
-3	474	Utwór
-3	479	MAGAZYN
-3	481	!!ALARM!!
-3	485	Wyłącz mix
-3	487	Losowe utwory
-3	492	Losowe albumy
-3	493	Powtórz wszyst
-3	495	DZIECI
-3	502	MUZYKA COUNTRY
-3	504	KULTURA
-3	505	DOKUMENTY
-3	506	SŁOWO
-3	507	EDUKACJA
-3	511	 z
-3	515	EKONOMIA
-3	517	MUZYKA FOLK
-3	518	ROZR.
-3	519	INFORMACJE
-3	521	MUZYKA JAZZ
-3	525	KLASYKA LEKKA
-3	529	MUZYKA KRAJOWA
-3	532	OLDIES
-3	533	MUZYKA RÓŻNA
-3	535	Nazwa st.
-3	538	OPINIE
-3	540	MUZYKA POP
-3	543	Przerwanie PTY
-3	554	RELIGIA
-3	557	MUZYKA ROCK
-3	560	NAUKA
-3	561	SPOŁECZ.
-3	572	TEST ALARMU
-3	576	PODRÓŻE
-3	578	POGOD
-3	580	MUZYKA KLASYCZ.
-3	581	WIADOMOŚCI
-3	582	Głos nawig.
-3	584	Gł. głosu nawig.
-3	585	Dźwięk przycisk.
-3	588	Basy
-3	589	Wys.
-3	596	PTY (rodzaj progr.)
-3	603	MIX wsz.
-3	604	Folder
-3	606	Artysta
-3	608	Powtórz utwór
-3	615	Balans L/P
-3	616	Nie zapisano
-3	618	Zatrzym.
-3	619	Powtórz wył.
-3	621	Powt. wszystkie
-3	623	Powtórz 1 utwór
-3	625	Powtórz grupę
-3	626	Brak obrazu
-3	628	MUZYKA LEKKA
-3	633	MIX wszystkie ut.
-3	634	MIX grupa
-3	636	WIADOM.
-3	637	MAGAZYN
-3	643	SŁOWO
-3	644	KULTURA
-3	645	NAUKA
-3	646	INNE
-3	651	LEKKA
-3	654	KLASYKA
-3	656	MUZYKA
-3	658	POGOD
-3	659	EKONOMIA
-3	661	DZIECI
-3	662	SPOŁECZ.
-3	665	OPINIE
-3	667	PODRÓŻ
-3	669	ROZR.
-3	673	KRAJOWA
-3	675	OLDIES
-3	678	DOKUMENT
-3	682	ALARM!
-3	685	Dla bezpieczeństwa rozejrzyj
-4	454	Przerw. alarmowe
-4	455	Brak podłączonego urządzenia audio.⏎Ponów połączenie z urządzenia audio.
-4	457	Audio Bluetooth niesparowane.
-4	458	Rozłączono z
-4	460	Rozłączono.
-4	461	Ponów połączenie z urządzenia audio.
-4	464	" nie jest możliwe z tym urządzeniem.
-4	466	Rozłączono Audio Bluetooth.
-4	471	 zatrzymany
-4	472	Audio Bluetooth zatrzym.
-4	474	Audio Bluetooth nie jest możliwe z tym urządzeniem.
-4	476	Szukanie wszystkich⏎stacji radiowych
-4	478	Przerw. TA
-4	482	Kanały informacji
-4	484	Kanały informacji
-4	486	Kanał informacji
-4	488	Ulubione kanały
-4	490	Edytuj listę kanałów
-4	491	Ustawienia kanału informacji
-4	493	Wybierz interwał pobierania
-4	495	Wybierz informacje kanału
-4	496	Pobieraj automatycznie
-4	499	Dodaj do ulubionych
-4	500	Zapisz ulubiony kanał
-4	503	Ulubione kanały
-4	505	Ustaw. CARWINGS
-4	506	Dodaj do trasy
-4	510	Zablokuj st.
-4	511	Zdjęcie
-4	512	Detale
-4	514	Pokaż mapę
-4	515	Dzwoń
-4	517	Dodaj nowy
-4	519	Odtwórz
-4	520	Blok.
-4	521	Odblokuj kanał
-4	523	Uruchom
-4	524	Kanały informacji
-4	526	Ponownie?
-4	527	Zainicjuj listę kanałów
-4	529	Nowy cel
-4	530	Dodaj do ulubionych
-4	531	Brak
-4	532	Włączenie
-4	534	Pozycja
-4	536	Edytuj listę kanałów
-4	537	OK
-4	538	Zainicjuj wszystkie ustawienia CARWINGS
-4	540	Usuń całą historię kanałów informacji
-4	541	Ustawienia wysyłania danych
-4	543	Aktualizuj listę st.
-4	544	Kanał informacji
-4	547	Odczyt został⏎tymczasowo⏎zatrzymany.
-4	548	Do zapisania ulubionych ustawień zasilania potrzebne jest połączenie.  Połączyć teraz?
-4	550	Aby zapisać ustawienia, trzeba wysłać dane do centrum.  Wysłać teraz?
-4	551	Usługa wymaga subskrypcji.  Sprawdź subskrypcję i hasło.
-4	553	Pobieranie
-4	557	System zajęty.
-4	558	Nie udało się połączyć z centrum.
-4	559	Łączność telematyczna zajęta.  Spróbuj później.
-4	561	Zaktualiz.
-4	562	Brak usługi.
-4	564	Dodać do ulubionych?
-4	566	Pobrać ponownie?
-4	568	Pozostała dodatkowa treść.  Pobrać teraz?
-4	569	Nie udało się połączyć z centrum.
-4	570	Nie udało się połączyć z centrum.
-4	572	> chroniony.  Zastąpić?
-4	573	Kanał <
-4	575	> zablok.
-4	576	Uwierzytelnianie
-4	577	Kanał <
-4	579	> odblok.
-4	581	Usunąć wszystkie zapisy kanału informacji?
-4	582	Usunięto
-4	586	 już wybrano.  Zmienić?
-4	588	Automatyczne połączenie z kanałem <
-4	589	> nastąpi o
-4	593	Dzwoń
-4	598	Linia telefoniczna jest zajęta.
-4	599	Obliczyć trasę?
-4	600	Przejść do menu ustawień transmisji danych.
-4	601	Koniec przesyłu danych.
-4	603	Koniec przesyłu danych.
-4	605	Koniec transmisji danych.  Automatyczne połączenie jest wyłączone.
-4	606	Połączyć z centrum i zaktualizować listę kanałów?
-4	607	Zresetować listę wyświetlania?
-4	609	Lista kanałów przywrócona do domyślnej.
-4	611	Zresetować wszystkie ustawienia CARWINGS?
-4	612	Wszystkie ustawienia CARWINGS przywrócone do domyślnych.
-4	614	Informacje o pojeździe usunięte.
-4	616	Usuwanie
-4	620	Łączenie
-4	622	Połącz z operatorem
-4	624	Łączenie...
-4	625	Przerwać transmisję danych?
-4	629	Pobieranie info
-4	630	Pobierz info o ruchu
-4	632	Usuń
-4	634	Kanał <
-4	636	> usunięto.
-4	638	Ustaw cel
-4	639	Połącz info o ruchu
-4	641	Mapa
-4	644	Ulubione POI
-4	645	Wypadek
-4	646	Ikony POI
-4	647	Ulubione POI
-4	648	Zapisz pozycję
-4	649	Zapisz poz.
-4	651	Nowy cel
-4	652	Zmień trasę
-4	653	Usuń
-4	655	Anuluj
-4	657	Wróć
-4	659	Szczegóły
-4	660	Menu⏎mapy
-4	663	Ulubione POI
-4	664	Zmieniły się ograniczenia czasowe na trasie.  Przeliczyć?
-4	666	Zmieniły się ograniczenia czasowe na trasie.  Przeliczyć?
-4	668	Nie udało się znaleźć nowej trasy.
-4	670	Przewijanie skali budynków niedostępne w czasie jazdy.
-4	671	Szukaj objazdu, aby ominąć korek.
-4	673	Wybór ikon TMC
-4	674	Wybierz dostawcę TMC
-5	457	Objazd TMC
-5	458	Info o ruchu TMC
-5	459	Informacje o ruchu TMC
-5	460	Ruch na trasie
-5	461	Ruch w pobliżu
-5	464	Wybór ikon TMC
-5	465	Wybierz dostawcę TMC
-5	466	Info o ruchu
-5	467	Zdarzenia i wypadki
-5	469	Stan ruchu
-5	471	Prognozy ruchu
-5	472	Objazd TMC
-5	473	Ruch na trasie
-5	474	Roboty drogowe
-5	475	Komunik. o ruchu
-5	477	Pokaż zdarzenia na mapie
-5	479	Zamknięcia i ogranicz.
-5	481	Pogoda i drogi
-5	482	Informacje
-5	484	Prognozy ruchu
-5	486	Automat.
-5	488	Ręcznie
-5	489	Pilne informacje o ruchu TMC
-5	490	Przyjąć objazd?
-5	491	Wypadek
-5	492	Droga zamknięta
-5	493	Informacje
-5	495	Roboty drogowe
-5	498	Uszkodzony pojazd
-5	500	Uwaga
-5	502	Opóźn.
-5	503	Mgła, ogr. widoczność
-5	504	Zwężenie jezdni
-5	506	Deszcz
-5	508	Śn.
-5	510	Pojazd pod prąd
-5	511	Wiatr
-5	512	Zagrożenie - prognoza
-5	513	Opóźnienie - progn.
-5	515	Ślisko - prognoza
-5	517	Pogoda - prognoza
-5	519	Start:
-5	520	Kon.:
-5	521	W połowie
-5	525	Koniec
-5	529	Sty.
-5	531	Lut.
-5	533	Wt.
-5	535	Kwi.
-5	537	Maj
-5	539	Cze.
-5	541	Lip.
-5	543	Sie.
-5	545	Wrz.
-5	547	Paź.
-5	551	Gru.
-5	553	opóźn.
-5	554	Kor.
-5	556	Spowolnienia
-5	557	Ruch stoi
-5	559	Nie znaleziono lepszej trasy.
-5	560	Nie odebrano informacji o pogodzie.
-5	562	Odebrano informacje o drogach.  Naciśnij MAP, aby zobaczyć więcej.
-5	563	Telefon
-5	567	Książka tel. pojazdu
-5	569	Lista połączeń
-5	570	Kopiuj z pamięci tel.
-5	571	Wpisz DANE klawiaturą
-5	572	Dodaj nowe kontakty
-5	573	Edytuj książkę telefoniczną pojazdu
-5	574	Książka telefoniczna pojazdu
-5	576	Pamięć tel.
-5	578	Nazwa urz.
-5	580	Kod PIN
-5	582	Książka telefoniczna pojazdu
-5	584	Książka telefoniczna pojazdu
-5	587	Info Bluetooth
-5	591	Usuń dane z pamięci
-5	593	Edytuj
-5	595	Konfiguracja przesyłania danych
-5	596	Wybierz dostawcę
-5	598	Sparuj urządzenie
-5	602	Sparowane telefony
-5	604	Lista sparowanych urządzeń
-5	605	Zest.gł.
-5	608	Książka telefoniczna pojazdu
-5	610	Lista połączeń
-5	611	Pamięć telefonu
-5	615	Nr pozycji
-5	617	Autom. oczekiw.
-5	618	Pobrana lista
-5	619	Dodaj nowe kontakty
-5	620	Usuń dane z pamięci
-5	622	Edytuj książkę telefoniczną pojazdu
-5	623	Pobierz pełną listę numerów
-5	625	Wychodzące
-5	627	Połączenia przychodzące
-5	629	Kopiuj z pamięci tel.
-5	630	Wpisz DANE klawiaturą
-5	633	Dodaj nowy
-5	635	Wych.
-5	638	Książka tel. pojazdu
-5	640	Lista połączeń
-5	641	Odbierz
-5	643	Telefon
-5	645	Czekaj
-5	647	Odrzuć
-5	648	Wycisz
-5	649	Wył. wycisz.
-5	651	Zakończ rozm.
-5	652	Usuń
-5	655	Połącz
-5	657	Pobierz jeden element
-5	659	Książka tel. auta
-5	660	Dom
-5	662	Ogólne
-5	665	Inne
-5	666	Edytuj
-5	668	Lista sparowanych urządzeń
-5	669	Pamięć
-5	670	Książka telefoniczna pojazdu
-5	672	Pamięć telefonu
-5	675	Dzwoń
-5	677	Usuń
-5	679	Sparuj urządzenie
-5	681	Pamięć tel.
-5	683	Dzwonek pojazdu
-5	771	Lut.
-5	775	Kwi.
-6	467	Nr pozycji
-6	471	Zest.gł.
-6	482	Wybierz dostawcę
-6	486	Lista połączeń
-6	487	Info Bluetooth
-6	491	Konfiguracja automatyczna
-6	492	Konfiguracja ręczna
-6	494	Ustaw. użytkownika
-6	495	Usuń wszystko
-6	496	Usuń
-6	498	Wybierz
-6	499	Usuń elementy z historii
-6	500	Urządzenie
-6	503	Numer zastrzeż.
-6	505	Numer zastrzeż.
-6	507	Rozmowa aktywna
-6	508	Łączenie rozmowy...
-6	510	Oczekuje
-6	511	Połącz. przych.
-6	512	itp
-6	514	Proszę czekać
-6	517	Imię
-6	519	Numer
-6	521	Typ
-6	523	Ustaw głośność VOL.
-6	527	Nazwa urz.
-6	529	Adres urządzenia
-6	530	Kod PIN
-6	532	Zaktualizować?
-6	533	Rozpocząć pobieranie?
-6	534	Rozpocznij parowanie urządzenia audio Bluetooth.  Wpisz
-6	536	, gdy pojawi się prośba o PIN.
-6	537	Łączenie tel.  Czekaj
-6	542	 kontakt(ów) pobrano.  Wolna pamięć:
-6	544	Pobieranie nieudane.
-6	546	Anulowanie pobierania.
-6	552	Telefon komórkowy Bluetooth niepodłączony.
-6	553	Łączenie tel.  Czekaj
-6	558	 połączony
-6	562	 rozłączono.
-6	565	 połączony
-6	567	Połączenie nieudane.
-6	569	Bluetooth wyłącz.
-6	570	Już wybrano.
-6	572	Usunąć pobraną książkę tel.?
-6	574	Pobrana książka tel. usunięta.
-6	578	 usunięty
-6	581	 zapisano jako wpis w książce telefonicznej pojazdu
-6	584	Usunąć
-6	589	 usunięty
-6	590	Sparuj telefon komórkowy, aby korzystać z zestawu głośnomówiącego.
-6	591	Książka telefoniczna pojazdu jest pełna.  Usuń wpis, aby dodać nowy.
-6	592	Usunąć całą książkę telefoniczną pojazdu, cały rejestr połączeń i całą książkę telefonu?
-6	594	Szukanie telefonu.  W telefonie wyszukaj urządzenie Bluetooth o nazwie
-6	596	.  Gdy pojawi się prośba, wpisz PIN
-6	598	.  Wyjście z ekranu anuluje wyszukiwanie.
-6	602	 połączony
-6	604	Pamięć zestawu gł. usunięta.
-6	606	Usunąć całą książkę telefoniczną pojazdu?
-6	608	Książka telefoniczna pojazdu usunięta.
-6	610	Kontynuować?
-6	612	Czy parowane urządzenie Bluetooth to telefon?  Jeśli to urządzenie audio, wybierz "No".
-6	614	Przenieś książkę z telefonu Bluetooth.  Wpisz
-6	615	, gdy pojawi się prośba o PIN.
-6	616	Usunięto rejestr odebranych.
-6	617	Usunięto rejestr wychodzących.
-6	619	Usunąć rejestr połączeń wychodzących?
-6	620	Usunąć rejestr połączeń odebranych?
-6	622	Lista sparowanych telefonów jest pełna. Usuń urządzenie przed sparowaniem nowego.  Usunąć?
-6	624	Usunąć cały rejestr połączeń?
-6	626	Skróty usunięte.
-6	628	Usunąć
-6	633	 jest już na liście.  Usunąć
-6	637	 już połączony.
-6	638	Spr. pobierania
-6	642	Nie udało się połączyć z centrum.
-6	643	Nie udało się połączyć z centrum.
-6	646	 jest połączony.  Usunąć
-6	648	Nie wybrano telefonu.
-6	649	Pobrano.  Proszę czekać
-6	652	Bluetooth aktywny. Naciśnij TEL (zest. gł.)
-6	654	Nie można zawiesić rozmowy.
-6	656	Połączenie nieudane.
-6	661	Nie udało się zadzwonić.
-6	662	Zależnie od modelu trzeba chwilę odczekać przed ponownym użyciem telefonu.
-6	663	Nie można przejść do trybu telefonu.
-6	665	Użyj rozpoznawania mowy.
-6	666	Dodać do pamięci?
-6	669	 połączony.  Usunąć
-6	671	?  (usunie też urządzenie audio.)
-6	675	 ponownie połączony
-6	678	 ponownie połączony
-6	681	 wpisów już pobrano.  Po usunięciu wpisów można pobrać z telefonu.
-6	682	Pobrano
-6	683	 wpisów.  Proszę czekać.
-6	685	Operacja niemożliwa podczas zapisywania.  Proszę czekać.
-6	687	Nie udało się przejść do trybu głośnomówiącego.  Sprawdź telefon.
-6	688	Pasek gradacji
-6	690	Kontrola/regulacja
-6	692	Kontrola/regulacja (szczegóły)
-6	693	Sygnały pojazdu
-6	694	Pasek widma kolorów
-6	696	Diagnostyka ekranu (szczegóły)
-6	697	Informacje o błędach (szczegóły)
-6	698	Informacje o błędach
-6	699	Informacje o błędach (szczegóły)
-6	700	Korekta przesunięcia kamery cofania
-6	701	Panel dotyk.
-7	459	Informacje o wersji (szcz.)
-7	461	Nawigacja
-7	462	Zest.gł., CARWINGS
-7	464	Informacje o wersji
-7	465	Korekta kąta skrętu
-7	467	Kontrola/regulacja (szczegóły)
-7	468	Diagnostyka ekranu
-7	470	Kalibracja prędkości
-7	472	Diagnostyka CAN auta
-7	474	Głośność zestawu gł.
-7	475	Menu diagnostyki systemu
-7	476	Diagnostyka AV
-7	478	Ustawienia zegara
-7	479	Przesył danych
-7	480	Diagnostyka AV (szczegóły)
-7	481	Diagn. CAN pojazdu (szczeg.)
-7	483	Autodiagnoza
-7	485	Diagnostyka ekranu
-7	489	Nawigacja (szczegóły)
-7	491	Diagnostyka ekranu (szczegóły)
-7	492	Diagnostyka CAN auta
-7	496	Diagnostyka AV
-7	498	Informacje o wersji
-7	501	Kontrola/regulacja
-7	503	Zest.gł., CARWINGS
-7	505	Głośność zestawu gł.
-7	508	Kolejne info o błędach
-7	509	Usuń rejestr połączeń jednostki
-7	510	Ekran błędnej pozycji
-7	511	Ekran błędnej pozycji (szczegóły)
-7	513	Usuń rejestr
-7	514	Przywróć domyślne
-7	516	Korekta kąta skrętu
-7	518	Kalibracja prędkości
-7	520	Panel dotyk.
-7	521	Pasek widma kolorów
-7	523	Pasek gradacji
-7	526	Informacje o czujnikach
-7	528	Sygnał
-7	529	Antena GPS
-7	531	Wys.
-7	534	Niska
-7	535	Ustaw.
-7	536	Zeruj
-7	540	Serwis
-7	542	Serwis zdalny, suma przebiegu
-7	544	Dźwięk podstawowy
-7	545	Wyjście dźwięku podst. (szcz.)
-7	547	Test głosu nawigacji
-7	551	Wyśl.
-7	552	Informacje o wersji (szcz.)
-7	566	Sygnały pojazdu
-7	567	Biały ekran
-7	569	Nawigacja
-7	574	Diagn. CAN pojazdu (szczeg.)
-7	575	Diagnostyka AV (szczegóły)
-7	576	Głos. instr. bezp. jazdy
-7	579	Ustawienia zegara
-7	581	Kalibracja panelu dot.
-7	582	Test reakcji panelu dotyk.
-7	584	Inicjalizacja danych użytk.
-7	586	Przesył danych
-7	587	Rok
-7	591	Go.
-7	594	Połączenie z centrum kontroli jakości
-7	595	Inicjalizacja danych użytk. (szcz.)
-7	597	Zest.gł., CARWINGS (szcz.)
-7	598	Skręt w
-7	600	Ustaw P/L lub góra/dół dla
-7	602	Prędkość pojazdu
-7	604	Św.
-7	606	Ham. ręczny
-7	608	Wsteczny
-7	609	przełącznik zasilania
-7	610	Radio satel. XM:
-7	616	Monitoring
-7	618	Błąd połącz. VCAN uCOM
-7	620	Wersja mapy:
-7	621	Jedn. przełączników (główna):
-7	623	Oprogr. przełączników:
-7	625	Oprogr. ekranu przedniego
-7	627	Oprogramowanie panelu radia:
-7	629	Silnik rozpoznawania mowy:
-7	630	Silnik syntezy mowy:
-7	632	Wersja modułu Bluetooth (oprogr.):
-7	633	Kalib. prędk.
-7	634	W lewo
-7	635	W prawo
-7	636	Sterownik CAN
-7	637	Komunikacja AV
-7	639	Błąd połączenia przełączników
-7	642	Błąd połączenia wyświetlacza
-7	644	Błąd połączenia anteny GPS
-7	649	Błąd połączenia modułu Bluetooth
-7	650	Błąd połącz. TCU
-7	652	Błąd komunikacji GPS
-7	653	Błąd wewn. jedn. sterującej
-7	656	Aplikacja (NK2):
-7	658	CAN uCOM oprogr.:
-7	660	BOLERO oprogr.:
-7	662	Rozpozn. mowy, wersja gramatyki:
-7	663	Synteza mowy, wersja danych:
-7	664	Wersja danych rej:
-7	666	DTV oprogr.:
-7	667	TCU oprogr.:
-7	668	SIŁA SYGNAŁU
-7	670	Błąd połączenia AVM
-7	672	Błąd połączenia sonaru AVM
-7	678	Błąd komunikacji IC2 ekranu przód
-7	679	Błąd FLASH ROM wyświetlacza
-7	680	Zwarcie ant. GPS
-7	681	Błąd zasilania USB
-8	450	Trasa
-8	467	Błąd komunikacji kontrolera USB
-8	468	Dotknij ekranu.
-8	469	Błąd połączenia kamery cofania
-8	471	Stan
-8	472	Licz.
-8	477	Błąd połączenia audio
-8	479	Błąd połączenia transmisji cyfrowej.
-8	480	IT master (CAN pojazdu)
-8	481	IT master (AV)
-8	483	MENU z każdym "+".⏎MAP anuluje.
-8	484	MENU kończy
-8	487	W lewo
-8	488	W prawo
-8	489	Poprawne.
-8	494	Błąd pierwszej komunikacji przełącz.
-8	495	Błąd pierwszej komunikacji wzmacn.
-8	497	Numer kodu:
-8	499	Kalibracja czujnika kąta skrętu
-8	503	Poprzedni⏎
-8	504	Jeśli gradacja jest zła, zajrzyj do instrukcji.
-8	505	Autodiagnoza nie wykryła błędów.⏎⏎Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.
-8	506	Połączenie prawidłowe.⏎⏎Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.
-8	507	Autodiagnoza wykryła błąd.⏎⏎Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.
-8	509	Błędy połączeń są pokazane poniżej.  Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.⏎⏎IT master
-8	510	Usunąć rejestr błędów?
-8	511	Zresetować rejestr diagn. CAN?
-8	512	Zresetować rejestr diagnostyki AV?
-8	515	Zresetować?
-8	517	Usunąć rejestr połączeń?
-8	519	Trwa inicjalizacja
-8	520	⏎System uruchomi się ponownie po inicjalizacji.  Proszę czekać.  Nie zmieniaj położenia włącznika zasilania.
-8	522	Autodiagnoza w toku
-8	525	Pobieranie informacji o wersji
-8	528	Usuwanie danych Flash.  Kontynuować?
-8	529	Ustawienia, dane itp. w pamięci FLASH⏎Usunąć wszystko?⏎- Rejestry⏎- Książka telefoniczna itp.
-8	530	Aktualiz.
-8	534	Włóż kartę SD do inicjalizacji do gniazda A i zamknij wyświetlacz.  Dotknij OK, aby rozpocząć inicjalizację.
-8	536	Inicjalizacja.  Nie wyłączaj zasilania.
-8	538	Nie można odczytać karty SD.  Sprawdź kartę SD (gniazdo A).
-8	539	Nie można ukończyć inicjalizacji.  Można zainicjować tylko starszą wersję.
-8	541	Inicjalizacja zakończona.  Wyjmij kartę SD (gniazdo A).
-8	543	Nie można ukończyć inicjalizacji.  Sprawdź kartę SD (gniazdo A).
-8	545	<<Test systemu>>
-8	546	Podłączono narzędzie diagnostyczne CONSULT: konfiguracja niemożliwa.
-8	547	Ta funkcja jest niedostępna, gdy podłączone jest narzędzie diagnostyczne CONSULT.
-8	549	Anulowano.
-8	553	Kalibracja ustawiona.
-8	557	Informacje
-8	559	GPS
-8	561	Wersja nawigacji
-8	562	Przypomn. 2
-8	564	Położenie
-8	567	Ruch w pobliżu
-8	569	Język
-8	573	GPS
-8	575	Wersja nawigacji
-8	576	Serwis
-8	578	Położenie
-8	580	Info o ruchu TMC
-8	581	Zadzwoń
-8	583	Detale
-8	585	Mapa
-8	586	Przypomn. 1
-8	588	Przypomn. 3
-8	590	Przypomn. 4
-8	592	Zeruj dystans
-8	593	Interwał
-8	595	Uwaga
-8	597	Resetuj
-8	598	Przypomn. 1
-8	600	Przypomn. 3
-8	602	Przypomn. 4
-8	604	Rozpoznawanie mowy
-8	607	Język
-8	612	2D
-8	614	3D
-8	617	Poza zasięg.
-8	618	Przybliżona wysok.
-8	619	Liczę
-8	620	Szerokość
-8	629	Wersja programu:
-8	630	Wersja mapy:
-8	634	Błąd odczytu danych mapy.
-8	637	ROK
-8	639	Dł. geogr.
-8	640	Niedz.
-8	642	Pon.
-8	644	Wtorek
-8	645	Środa
-8	646	Czw.
-8	648	Sobota
-8	650	Liczba satelitów
-8	651	pomiar
-8	653	czeka
-8	656	Kod jedn.:
-8	657	Numer seryjny:
-8	659	Kod potwierdzenia:
-8	660	Serwis
-8	662	Obowiązkowy serwis:
-8	663	Naciśnij INFO i wybierz serwis, aby zmienić ustawienia.
-8	665	Można pokazać tylko jeden rok.  Wpisz nową datę/godzinę.
-8	666	Nieznana nazwa ulicy.  Informacje pojawią się po wjechaniu na drogę znaną systemowi.
-8	667	Szukaj
-8	670	Brak usługi informacji o ruchu TMC.
-8	671	Brak dostępnych informacji.
-8	672	Menu
-8	674	Cel
-8	676	Trasa
-8	678	Informacje
-8	680	Ustawienia
-8	684	Ustawienia
-8	686	Prefer. trasy
-8	688	Strefy do omin.
-8	689	Rozmiar strefy
-8	690	Dźw.
-8	691	Dystans
-8	693	Grupa
-9	463	Adresy
-9	464	Ikona
-9	465	Dom
-9	467	Adresy
-9	468	Kolejność
-9	469	Zapisane trasy
-9	471	Zm.nazwę
-9	473	Zegar
-9	475	Przewijanie mapy
-9	476	Nawigacja
-9	477	Ustawienie lewe
-9	478	Ikony POI
-9	479	Ustawienia POI
-9	481	Usuń zapisane dane
-9	482	Imię
-9	484	Strefa cz.
-9	485	Wybierz język
-9	487	Ustaw. bezpiecznej jazdy
-9	489	Inne
-9	490	Zapisane trasy
-9	492	Orient. mapy
-9	493	Czas trasy
-9	494	Tryb wyszukiwania
-9	495	Zapisane cele
-9	497	Telefon, CARWINGS
-9	499	Kąt 3D
-9	500	Strefy do omin.
-9	501	Dom
-9	503	Ustawienia wysyłania danych
-9	505	Ustaw. mapy
-9	506	Ust. mapy
-9	508	Usuń historię poprzednich celów
-9	510	Usuń poprzedni cel
-9	514	Wsk. skrzyżowań
-9	517	Kryteria trasy
-9	519	Import danych
-9	520	Eksport danych
-9	521	Ustawienia
-9	523	Skala mapy
-9	524	Ostrzeżenia fotoradar
-9	526	Klawiatura
-9	528	Czas letni
-9	530	Ekran
-9	532	Nawigacja
-9	533	Adresy
-9	534	Rozpoznawanie mowy
-9	535	Głośność i dźwięki
-9	536	Zegar
-9	538	Komfort
-9	539	Telefon
-9	541	Język i jednostki
-9	543	Linie przewid. trasy
-9	544	stopy
-9	547	Dodaj
-9	551	Mapa
-9	552	Przywróć
-9	553	Szpital
-9	556	Restaur.
-9	558	MOP
-9	564	Ikony celu/etapów
-9	566	Szerokość/długość geo.
-9	568	Ikony książki adresowej
-9	569	Ikony CARWINGS
-9	571	Ikony info o ruchu
-9	572	Ustawienie lewe
-9	573	Zmień poz.
-9	576	Usuń
-9	578	Kolejność
-9	579	Zamień
-9	580	Zm.nazwę
-9	582	Informacje o ruchu TMC
-9	583	Prefer. trasy
-9	585	Popraw pozycję pojazdu
-9	587	Ikony POI
-9	588	Ustawienia POI
-9	590	Domyślne ustawienia nawigacji
-9	591	Przewijanie mapy
-9	592	Zmień widok
-9	594	Dom
-9	596	Dom (brak)
-9	598	Zapisane cele
-9	600	Zapisane trasy
-9	602	Strefy do omin.
-9	603	Usuń zapisane dane
-9	604	Skala mapy
-9	605	Usuń strefy do ominięcia
-9	607	Usuń lokalizację domu
-9	609	Usuń poprzedni punkt startu
-9	610	Usuń zapisane lokalizacje
-9	611	Usuń zapisane trasy
-9	612	Usuń historię poprzednich celów
-9	614	Ust. wyświetl.
-9	615	Skrzyż.
-9	617	Rozmiar strefy
-9	618	Zmień pozycję
-9	620	Format zegara (24h)
-9	622	Pokaż godzinę
-9	624	Dystans
-9	626	Kierunek
-9	627	Ikona
-9	628	Grupa
-9	630	Imię
-9	632	Zapisz pozycję
-9	634	Zmień trasę
-9	637	Autom. oświetlenie kabiny
-9	638	Czułość świateł
-9	640	Interwał wycieraczek wg prędkości
-9	642	Przywróć ustawienia domyślne
-9	643	Ustawienia kanału informacji
-9	647	Ustaw. ekranu
-9	649	Orient. mapy
-9	650	Tryb wyszukiwania
-9	651	Wsk. skrzyżowań
-9	653	Wybierz informacje kanału
-9	654	Wybierz interwał pobierania
-9	656	Pobieraj automatycznie
-9	657	Inne
-9	658	Ustaw. bezpiecznej jazdy
-9	660	Usuń książkę adresową
-9	661	Usuń wszystkie poprzednie cele
-9	663	Konfiguracja przesyłania danych
-9	664	Strefa cz.
-9	671	Kryteria trasy
-9	673	Przes. (godz
-9	679	Wybierz język
-9	681	Jednostki
-9	684	Selektywne odblokow. drzwi
-9	687	Zapisz bieżącą trasę
-9	689	Czas letni
-9	691	Małe lit.
-9	765	Komfort
-10	395	Polski
-10	448	Wielkie
-10	449	wsz.
-10	450	Ikona na mapie
-10	452	Ikona limitu prędk. na mapie
-10	454	Kąt 3D
-10	457	Lista manewr.
-10	458	Telefon, CARWINGS
-10	460	Aktualizacja programu
-10	461	Sortuj
-10	462	Dodaj
-10	464	Zmień poz.
-10	465	Zmień pozycję
-10	467	Przes. (min)
-10	471	Edytuj
-10	473	Inne
-10	474	Autom. widok autostrady
-10	475	Skręt
-10	477	Czas trasy
-10	478	Udostępniaj dane pojazdu
-10	480	Usuń udostępnione dane pojazdu
-10	483	Audio na mapie
-10	485	Ustaw. mapy
-10	486	Ust. mapy
-10	488	Powrót
-10	490	Poz. czerni
-10	492	Klawiatura
-10	496	Import danych
-10	497	Eksport danych
-10	498	Import
-10	500	Eksport
-10	504	Zapisane cele
-10	506	Ostrzeżenia fotoradar
-10	508	Ikona fotoradaru (mapa)
-10	510	Ostrz. fotoradar
-10	512	Tylko na wyznaczonej trasie
-10	513	Dom
-10	515	Aktualizuj program
-10	517	Usuń strefy do ominięcia
-10	518	Usuń zapisaną trasę
-10	520	Usuń zapisaną pozycję
-10	521	Usuń strefę omijaną
-10	522	Usuń zapisane trasy
-10	523	Usuń zapisane lokalizacje
-10	524	Dzień
-10	526	Noc
-10	528	Info o stacji
-10	532	Usuń poprzedni cel
-10	534	Inicjalizacja karty SD z mapami
-10	535	Zwięzła
-10	536	Pełna
-10	540	Śred.
-10	541	Mała
-10	549	Płn.
-10	551	Kierunek
-10	552	Kierunek jazdy u góry
-10	554	Pies
-10	556	Kot
-10	558	Trąbka
-10	560	Klakson
-10	563	Dzwon
-10	564	Zgrzyt
-10	565	Fala
-10	567	Dźw.
-10	568	Gong
-10	570	Brak
-10	581	Restaur.
-10	585	Rodzina
-10	586	Czas wolny
-10	588	Praca
-10	591	Znaj.
-10	592	Brak
-10	593	Brak
-10	594	Inne
-10	595	Co 60 min
-10	596	Co 120 min
-10	598	Co 30 min
-10	604	Automat.
-10	617	Polski
-10	623	Nieokreślone
-10	624	Wybrany
-10	625	Etap
-10	626	Cel
-10	631	Cała mapa
-10	632	Naciśnij /, aby⏎zmienić tryb.
-10	633	Góra
-10	635	W dół
-10	637	go.
-10	638	Skręt
-10	640	1 Wsk.
-10	641	2 Wsk.
-10	644	Usunąć wszystkie zapisane lokalizacje?
-10	645	Usunąć wszystkie strefy omijane?
-10	647	Przywrócić domyślne ustawienia nawigacji?
-10	649	Usunąć wszystkie zapisane trasy?
-10	651	Miejsce zapisano jako wpis w książce adresowej
-10	653	Usunąć wszystkie poprzednie cele?
-10	655	Dom nie jest zapisany.  Zapisać adres?
-10	657	Usunąć pozycję domu?
-10	658	Usunąć poprzedni punkt startu?
-10	662	 połączony
-10	664	Usunąć
-10	667	Usunąć
-11	455	Usunąć
-11	458	Bieżąca pozycja została poprawiona.
-11	460	Zmiana audio⏎
-11	466	Zmiana audio
-11	468	 zakończone.
-11	470	Nie można przełączyć audio
-11	479	Brak danych dla tego miejsca.
-11	480	Etap zmieniony.
-11	481	Etap usunięty.
-11	482	Adres domu zapisany.
-11	483	Bieżącą trasę zapisano jako trasę <
-11	486	Pamięć pełna.  Pozycja niezapisana.
-11	488	Pamięć pełna.  Trasa niezapisana.
-11	489	Zmieniono priorytet trasy.
-11	494	Proszę czekać
-11	499	Anulować ustawienia kierunku?
-11	500	Zresetować?
-11	502	Trasa musi zawierać etap i cel.
-11	504	Usunąć udostępnione dane pojazdu?
-11	506	Zapisać bieżącą trasę?
-11	507	Usunąć
-11	510	Przywrócić wszystko?
-11	514	Przywróć ustawienia domyślne.
-11	516	Przywrócono ustawienia domyślne.
-11	517	Zdefiniowano już 10 stref do ominięcia.  Usuń niektóre, aby dodać nowe.
-11	520	 usunięty
-11	521	Zapisane lokalizacje usunięte.
-11	522	Przywróć ustawienia domyślne.
-11	524	Usuń kierunek ostrzeżenia i ustaw wszystkie kier.
-11	526	Pozycja domu usunięta.
-11	527	Zapisane trasy usunięte.
-11	528	Usunięto strefy omijane.
-11	530	Poprzedni punkt startu usunięty.
-11	531	Poprzednie cele usunięte.
-11	535	 usunięty
-11	538	 usunięty
-11	541	 usunięty
-11	542	Nie wykryto karty SD.  Włóż kartę SD do systemu.
-11	543	Aktualizacja danych
-11	546	Eksport danych
-11	550	Wyjęto kartę SD.  Eksport przerwany.
-11	551	Karta SD zawiera już wyeksportowane dane użytkownika.  Zastąpić?
-11	552	Za mało miejsca na karcie SD.
-11	554	Eksport nieudany.
-11	555	Eksport zakończony.  Wyjmij kartę SD.
-11	556	Wyjęto kartę SD.  Import przerwany.
-11	557	Import zakończony.  Wyjmij kartę SD.
-11	558	Import nieudany.
-11	560	Liczba elementów do importu przekracza dozwoloną liczbę
-11	562	 (maks.
-11	565	Bieżącą trasę zapisano jako trasę <
-11	568	Cel
-11	570	Miejsca ciekawe
-11	572	Dom
-11	574	Ulubione POI
-11	575	Adres
-11	576	Numer telefonu
-11	577	Adresy
-11	578	Inne trasy
-11	580	Szerokość/długość geo.
-11	582	Wjazd/zjazd autostrady
-11	585	Skrzyż.
-11	587	Nowy adres
-11	588	Zmień kraj
-11	590	W pobliżu celu
-11	592	Edytuj
-11	594	Dodaj etap
-11	596	Historia
-11	598	Nast. strona
-11	599	Dom
-11	601	Ulubione POI
-11	602	Edytuj
-11	604	Miejsca ciekawe
-11	606	Mapa
-11	607	Szerokość/długość geo.
-11	609	Adresy
-11	610	Adres
-11	611	Sortuj
-11	613	Mapa
-11	614	Start
-11	616	Dodaj etap
-11	618	Inne trasy
-11	620	Wjazd/zjazd autostrady
-11	623	Skrzyż.
-11	625	Poprz. pkt startu
-11	627	Zapisane trasy
-11	629	nazwą
-11	631	Wjazd
-11	632	Zjazd
-11	634	Imię
-11	636	Dystans
-11	638	Numer
-11	642	Ul.
-11	643	1. ul.
-11	644	2. ulica
-11	646	Miast
-11	648	Pokaż na trasie
-11	650	Szukaj w pobliżu celu
-11	652	W pobliżu bież. pozycji
-11	653	Jedź tu
-11	654	Wejście POI
-11	656	Zmień poz.
-11	657	Nowy adres
-11	658	Stan
-11	659	Kod
-11	660	Ul.
-11	663	Wybierz miasto
-11	664	W pobliżu bieżącej pozycji
-11	665	W pobliżu celu
-11	667	Jedzenie
-11	669	Parkingi
-11	670	Podróż
-11	671	Stacje paliw
-11	673	Zdrow.
-11	675	Banki, poczty
-11	677	Praca
-11	679	Sklepy
-11	681	Urzędy
-11	682	Atrakcje turystyczne
-11	684	Rozrywka
-11	687	Szukaj wzdłuż trasy
-12	349	Trasa
-12	460	Dom
-12	462	Miast
-12	463	Stan
-12	464	Nazwa
-12	466	Info o trasie
-12	467	Historia
-12	469	Nast. strona
-12	472	Bez numeru
-12	473	Usuń
-12	475	Wg kategorii
-12	476	Spacja
-12	478	Inne trasy
-12	480	Zmień trasę
-12	481	Zmień kraj
-12	483	Stacja ładowania
-12	485	Nowa kateg.
-12	487	W pobliżu punktu na mapie
-12	489	Ulubione POI
-12	492	Wsc
-12	493	Zach.
-12	494	Płn.
-12	496	Istniejąc
-12	498	Nazwa
-12	500	Adres
-12	501	Telefon
-12	507	⏎Dodano etap 1 do trasy.
-12	511	⏎Dodano etap 2 do trasy.
-12	515	⏎Dodano etap 3 do trasy.
-12	519	⏎Dodano etap 4 do trasy.
-12	523	⏎Dodano etap 5 do trasy.
-12	525	Przed wyjazdem sprawdź dostępność usługi.  Ustawić jako cel?
-12	527	Anulowanie trasy.  Aby zmienić bieżącą trasę, przejdź do menu trasy i wybierz edycję.  Anulować bieżącą trasę?
-12	528	Numer niedostępny.  Wybierz trasę na mapie i dotknij OK.
-12	530	Pamięć pełna.  Etap niezapisany.
-12	532	Nie znaleziono obiektu.  Wpisz dane ponownie.
-12	533	Obliczanie trasy do domu.
-12	537	⏎Ustaw jako nowy cel.
-12	540	Skala budynków niedostępna.
-12	542	Brak POI tej kategorii wzdłuż trasy.
-12	544	Brak danych dla tego miejsca.
-12	547	Obliczanie trasy do
-12	549	Za dużo obiektów.  Szukaj tylko obiektów w pobliżu.
-12	551	Cel już wprowadzony.  Dodać adres do trasy?
-12	553	Usunąć cel i wszystkie etapy?
-12	557	Cel i wszystkie etapy usunięte.
-12	559	Brak pasujących informacji.
-12	561	Brak pasujących informacji.
-12	565	⏎Dodano etap 1 do trasy.
-12	569	⏎Dodano etap 2 do trasy.
-12	573	⏎Dodano etap 3 do trasy.
-12	577	⏎Dodano etap 4 do trasy.
-12	581	⏎Dodano etap 5 do trasy.
-12	585	⏎Ustaw jako nowy cel.
-12	586	Trasa
-12	588	Dodaj cel
-12	590	Trasa altern.
-12	592	Kryteria trasy
-12	593	Zmień trasę
-12	595	Lista manewr.
-12	596	Wejście POI
-12	602	Info o trasie
-12	603	Zmień trasę
-12	605	Głos
-12	607	Zmień etap
-12	609	Zmień cel
-12	610	Zaawansowane kryteria trasy
-12	611	Dodaj etap
-12	613	Dodaj cel
-12	615	Zmień kolejność
-12	616	Głos nawig.
-12	618	Najszybsza
-12	619	Unikaj ekspres.
-12	620	Trasa altern.
-12	622	Kryteria trasy
-12	623	Zapisz trasę
-12	624	Lista manewr.
-12	625	Symulacja
-12	626	Używaj promów
-12	627	Najszybsza
-12	630	Najkrót.
-12	632	Dodaj cel
-12	634	Dodaj etap
-12	636	Pozycja
-12	637	Unikaj opłat
-12	643	Wznów trasę
-12	645	Anuluj trasę
-12	646	Najszybsza
-12	651	Głos
-12	653	Oblicz
-12	654	Przelicz
-12	655	Najszybsza
-12	656	Najkrótsza
-12	658	Unikaj/ogranicz drogi płatne
-12	660	Zmień kolejność
-12	661	Zmień trasę
-12	663	Komunikaty drog.
-12	664	Zaawansowane kryteria trasy
-12	665	Najkrótsza
-12	667	Najszybsza
-12	671	Ruch w stałych godz.
-12	673	Strefy do omin.
-12	674	Automatyczna nowa trasa
-12	675	Info o trasie
-12	676	Używaj info o ruchu na żywo
-12	686	NIEZNANA ULICA
-12	687	WJAZD
-12	688	NIEZNANA ULICA
-12	690	(PRZYSTAŃ PROM.)
-12	691	WJAZD AUTOSTR.
-12	692	ZJAZD AUTOSTR.
-12	694	BRAMKI
-12	695	Jedź zgodnie z bieżącymi ograniczeniami ruchu.
-12	697	Trwa obliczanie nowej trasy.
-12	715	Wg kategorii
-13	376	Usunąć bieżącą trasę?
-13	377	Przywrócić poprzednią trasę?
-13	379	Obliczanie
-13	385	Usunąć etap
-13	388	Cel został zmieniony.
-13	389	Cel został usunięty.
-13	392	Dla najkrótszej trasy nie uwzględnia się informacji o ruchu.
-13	394	Zapisać bieżącą trasę?
-13	397	Usunąć cel?
-13	398	Przeliczono tylko jedną trasę, aby zapisać etapy.
-13	400	Etap
-13	402	 zmieniono na cel.
-13	408	Etap
-13	410	 zmieniono na etap
-13	418	Zatrzymaj bieżącą trasę.
-13	423	Cel zmieniono na punkt pośredni
-13	425	Odcień
-13	427	Kolor
-13	429	Jasność
-13	431	Kontrast
-13	432	Tło
-13	515	Nast
-13	525	PARKING
-13	526	Ost. 5 miast
-13	528	Wszyst. miasta
-13	530	Wyniki
-13	532	Mapa
-13	535	ANULUJ
-13	536	nazw
-13	538	grupa
-13	540	ikona
-13	541	numer
-13	543	OTOCZENIE
-13	551	Brak trasy
-13	552	Resetuj interwał
-13	554	Czas podróży
-13	558	Bieżąca droga
-13	560	Poprzednia droga
-14	302	Belgrad
-14	330	Grenlandia
-14	462	OK
-14	465	Ponowne włączanie ekranu...
-14	467	Naciśnij /, aby włączyć ekran.
-14	468	Automat.
-14	470	Abu Zabi
-14	481	Ateny
-14	482	Atlantyk
-14	485	Azory
-14	491	Pekin
-14	492	Belgrad
-14	494	Bogota, Lima
-14	504	Kair
-14	505	Kalkuta
-14	509	R.Z.Przyl.
-14	514	Centr.
-14	516	Ameryka Środkowa
-14	520	Wschodni
-14	521	Jekaterynbur
-14	524	Grenlandia
-14	537	Jerozolima
-14	539	Katmandu
-14	545	Londyn
-14	548	Meksyk
-14	551	Midway, Samoa
-14	552	Mosk.
-14	553	Górski
-14	561	Paryż
-14	577	Tokio
-14	579	Afryka Zachodnio-Środkowa
-14	667	Abu Zabi
-14	693	Belgrad
-15	456	Następna droga
-15	461	Następna droga
-15	464	⏎Ustawiono jako nowy cel.
-15	465	OK
-15	472	Anuluj
-15	475	Włóż kartę SD, aby rozpocząć aktualizację programu, i dotknij OK.
-15	476	Warunki ruchu się zmieniły,
-15	478	Przekroczono maksymalną odległość do celu lub etapu.
-15	480	Nie znaleziono pobliskiej drogi.
-15	481	Nie znaleziono drogi wokół etapu
-15	484	Nie znaleziono drogi wokół celu.
-15	485	Etap i cel są zbyt blisko siebie.
-15	486	Brak trasy alternatywnej.
-15	487	Trasa zmieniona tak, by objąć drogi z ograniczeniem czasowym.  Przestrzegaj oznakowania.
-15	492	Nie znaleziono szybszej trasy.
-15	494	Nie znaleziono trasy.
-15	495	Trasa zostanie przerwana.  Nawigacja poprowadzi do pobliskiej drogi.
-15	496	Trasa nie zawsze jest dostępna.  Przestrzegaj lokalnych przepisów.
-15	498	Ustawić cel jako punkt na autostradzie?
-15	501	Jesteś poza trasą.
-15	502	Obliczanie...
-15	503	Trasa przecina strefę do ominięcia.
-15	504	Etap w strefie omijanej, trasa przez nią przejdzie.
-15	506	Cel/etap zbyt blisko bieżącej pozycji.
-15	508	ZABLOK.
-15	510	Proszę czekać.
-15	512	Rozp. mowy
-15	513	Lista poleceń
-15	514	Krótkie odp. głosowe
-15	516	Potwierdzaj polecenia
-15	521	Telefon
-15	523	Nawigacja
-15	524	Książka telef.
-15	526	Lista połączeń
-15	527	Pamięć telefonu
-15	529	Wybierz numer
-15	530	Wybierz numer
-15	531	Połącz. przych.
-15	532	Wychodzące
-15	534	Nieodebrane
-15	536	Wybierz
-15	537	Zmień numer
-15	538	Dom
-15	540	Książka adresowa
-15	541	Poprzednie cele
-15	543	OK
-15	547	WSTECZ / POPRAWKA
-15	551	Numer zastrzeż.
-15	555	Aby wyjść, przytrzymaj przycisk TALK
-15	557	Aby powtórzyć, naciśnij przycisk BACK
-15	559	Aby kontynuować, naciśnij TALK
-15	560	Pokaż polecenia rozpoznawania mowy
-15	561	Zmień tryb rozpoznawania mowy
-15	562	Naciśnij przycisk TALK, aby uruchomić rozpoznawanie mowy
-15	563	Powiedz cały numer lub grupy cyfr. Powiedz 0 - 9, krzyżyk (#), gwiazdkę (*) lub plus (+)
-15	565	Kontynuuj albo powiedz "Dial" lub "Change number"
-15	566	Powiedz "Dial"/"Back"
-15	568	Powiedz "Dial"/"Change number"
-15	574	Powiedz cały numer lub grupy cyfr. Powiedz 0 - 9, krzyżyk (#), gwiazdkę (*) lub plus (+)
-15	576	Powiedz cały numer lub grupy cyfr. Powiedz 0 - 9, krzyżyk (#), gwiazdkę (*) lub plus (+)
-15	578	Powiedz zapisaną nazwę
-15	579	Powiedz Yes/No
-15	583	Ładowanie rozpoznawania mowy. Proszę czekać...
-15	585	Rozpoznawanie mowy przerwane
-15	586	Brak podłącz. telefonu
-15	587	Książka telef. jest pusta
-15	588	Pamięć telefonu nie została przeniesiona
-15	590	Brak połączeń przychodzących
-15	591	Brak połączeń wychodzących
-15	593	Brak nieodebranych
-15	595	Nie zapisano pozycji domu
-15	596	Książka adresowa nie jest ustawiona
-15	598	Brak poprzednich celów
-15	599	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	601	Pauza trwała zbyt długo. Rozpoznawanie mowy przerwane
-15	603	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	605	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	607	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	609	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	611	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	613	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	615	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	617	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	619	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	621	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	623	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	625	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	627	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	629	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	631	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	633	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
-15	635	Ładowanie pamięci telefonu. Proszę czekać...
-15	637	Telefon nie jest podłączony
-15	638	Błędna operacja
-15	639	Funkcja wyłączona podczas transmisji danych
-15	642	Na
-15	644	Na
-15	646	Za
-15	648	Kierunek
-15	649	kier.
-15	650	Od
-15	697	Anul.
+0	1	Proszę czekać...
+0	3	Ten system nawigacji służy do przekazywania informacji⏎o drodze i pomaga dotrzeć do wybranego celu.⏎Korzystaj z niego tylko wtedy, gdy jest to bezpieczne.⏎Zawsze przestrzegaj przepisów ruchu drogowego.⏎Ten pojazd umożliwia dostęp do usług telematycznych, które wymagają⏎zbierania i przesyłania danych przetwarzanych przez⏎Nissan Motor Co., Ltd., dotyczących pojemności akumulatora,⏎efektywności jazdy oraz, w ograniczonych przypadkach,⏎położenia pojazdu.⏎Szczegóły w instrukcji obsługi pojazdu.
+0	4	Korzystaj z systemu tylko wtedy, gdy jest to bezpieczne.  Zawsze przestrzegaj przepisów ruchu drogowego.  Zobacz też instrukcję obsługi.
+0	5	Dotknij OK, by przyjąć.
+0	6	Menu
+0	7	Aktualizuj stacje
+0	8	Timer ładowania
+0	9	Stacja ładowania
+0	10	Ustawienia zabezpieczeń
+0	11	ID użytkownika
+0	12	Hasło
+0	13	Ostrzeżenie o niskiej baterii
+0	14	Rada ładowania
+0	15	ID jednostki
+0	16	Zasięg
+0	17	Powiadomienie o stanie ładowania
+0	18	Inne ustawienia
+0	19	Przypomnienie o czasie ładowania
+0	20	Zapisuj miejsca z przypomnieniem o ładowaniu
+0	21	Priorytet timerów
+0	22	Zmień nazwę
+0	23	Koniec
+0	24	% naładowania
+0	25	Timer
+0	27	Ustaw timer
+0	29	Timer klimatyzacji
+0	30	Info o stacji
+0	31	Ograniczona moc
+0	32	Info energii
+0	33	Zużyta energia
+0	34	Aktualizuj stacje
+0	35	W pobliżu bieżącej pozycji
+0	36	Pokaż wszystkie
+0	37	Ustawienia
+0	38	W pobliżu celu
+0	39	Blisko domu
+0	40	W pobliżu punktu na mapie
+0	41	OK
+0	42	Włącz ustawienia zabezpieczeń
+0	43	ID użytkownika
+0	44	Hasło
+0	45	Resetuj dane
+0	46	Pokaż
+0	47	Szukaj stacji ładowania
+0	48	Powiadomienia e-mail
+0	49	Ustawienia zabezpieczeń
+0	50	Automatyczna aktualizacja stacji ładowania
+0	51	ID jednostki
+0	52	Wybierz dostawcę
+0	53	Prośba o pomoc operatora
+0	54	Zasięg⏎jazdy
+0	55	Aktualizuj⏎stacje
+0	56	Timer⏎ładow.
+0	57	Timer⏎klimat.
+0	58	Blisko celu
+0	59	Blisko etapu
+0	60	Historia
+0	61	Ostrzeżenia
+0	62	Inne ustawienia
+0	63	Ograniczona moc
+0	64	Ostrzeżenie o niskiej baterii
+0	65	Rada ładowania
+0	66	Zapisuj miejsca z przypomnieniem o ładowaniu
+0	67	Przypomnienie o czasie ładowania
+0	68	Przypomn. o ładowaniu
+0	69	Komunikat końca ładowania
+0	70	Przywróć domyślne powiadomienia
+0	71	Automatycznie zapisuj używane stacje ładowania
+0	72	Priorytet timerów
+0	77	60 min
+0	78	Ładuj przed włączeniem klimatyzacji
+0	79	Klimatyzacja przerywa ładowanie baterii
+0	80	Zmień nazwę
+0	81	Przenieś
+0	82	Usuń
+0	84	Synchronizuj
+0	85	Ustaw. timera 1
+0	86	Ustaw. timera 2
+0	87	Dni timera
+0	88	Timer 1
+0	89	Timer 2
+0	90	% naładowania
+0	91	Koniec
+0	92	Czyść
+0	94	Tryb ładowania do 100%
+0	95	Tryb ładowania ograniczonego do 80%
+0	96	Stacja ładowania
+0	97	Rodzaj stacji
+0	98	Stacja szybkiego ładowania
+0	99	Stacja zwykłego ładowania
+0	100	To nie jest stacja ładowania
+0	101	W pobliżu punktu na mapie
+0	102	Powiadom. ogólne
+0	103	Oszczędność energii
+0	104	Info energii
+0	105	Pokaż stacje ładowania na mapie
+0	106	Stacje⏎w pobliżu
+0	107	Info⏎energii
+0	108	Szybkie ładowarki
+0	109	Stacje zwykłego ładowania
+0	111	Opcje wyszukiwania stacji ładowania
+0	112	Uwzględnij szybkie ładowarki
+0	113	Ustawienie danych logowania do CARWINGS
+0	114	Oprócz godziny rozpoczęcia można ustawić godzinę zakończenia i poziom ładowania
+0	115	Wybierz timer dla każdego dnia tygodnia
+0	116	Klimatyzacja włączy się przed wyjazdem
+0	117	Ustaw godzinę zakończenia ładowania
+0	118	Ustaw maksymalny poziom ładowania dla timera
+0	119	Wybierz czas przypomnienia o ładowaniu po dotarciu do stacji ładowania
+0	120	Wybierz, gdzie aktualizować stacje ładowania
+0	121	Wybierz rodzaje stacji zapisywanych automatycznie
+0	122	Wybierz ON, aby uwzględniać stacje szybkiego ładowania
+0	123	Moc jest ograniczona, aby ułatwić chłodzenie
+0	124	Niski stan baterii
+0	125	Szacowany zasięg
+0	126	Średnio
+0	127	Bieżąco
+0	128	Silnik
+0	129	Klimatyzacja
+0	130	Inne
+0	131	Łączenie
+0	132	Pon.
+0	133	Wt.
+0	134	Śr.
+0	135	Czw.
+0	136	Pt.
+0	137	Sob.
+0	138	Nd.
+0	139	Aktualizuj ładowarki
+0	140	Bardzo niski stan baterii.
+0	141	Wyłącz klimatyzację
+0	142	Szukać ładowania w pobliżu pojazdu?
+0	143	Możesz nie dotrzeć do celu
+0	144	Bieżący zasięg:
+0	145	ID jednostk.
+0	146	ID TCU:
+0	147	Telefon TCU:
+0	148	ID SIM:
+1	0	Równoważne⏎zużycie
+1	1	Około
+1	7	Ostatnie
+1	8	Ładuj przed włączeniem klimatyzacji
+1	9	Klimatyzacja przerywa ładowanie baterii
+1	10	Ograniczona moc
+1	11	Rada ładowania
+1	12	Następny timer
+1	13	Godzina
+1	14	Nd.
+1	15	Pon.
+1	16	Wt.
+1	17	Śr.
+1	18	Czw.
+1	19	Pt.
+1	20	Sob.
+1	21	Timer 1
+1	22	Timer 2
+1	24	Wyjazd
+1	25	Priorytet
+1	26	Timer ładowania
+1	27	Dni timera
+1	28	Timer nie jest ustawiony.
+1	29	Ustawić timer
+1	30	 jak niżej?
+1	31	Dni timera
+1	32	Ustaw godzinę wyjazdu
+1	33	Timer klimat.
+1	34	Godzina startu
+1	35	Koniec
+1	36	Poziom ładowania
+1	38	Czas pełnego ładowania (100%)
+1	41	Timer nie jest ustawiony.
+1	42	Wprowadź godzinę ZAKOŃCZENIA
+1	43	Wprowadź godzinę ROZPOCZĘCIA
+1	44	Powiększ, aby łatwiej wybrać cel na mapie.
+1	45	Ograniczanie mocy silnika
+1	46	Moc ograniczona z powodu niskiego naładowania baterii.
+1	47	Naładuj baterię.
+1	48	Moc ograniczona z powodu niskiej temperatury baterii.
+1	49	Moc silnika wróci po wzroście⏎temperatury baterii.
+1	50	Moc silnika jest ograniczana⏎z powodu temperatury podzespołów
+1	51	Jedź spokojnie, aby⏎schłodzić podzespoły.
+1	52	Pojazd wymaga przeglądu.
+1	53	Skontaktuj się z dealerem.
+1	66	Około
+1	67	 h
+1	69	Około
+1	70	 h
+1	71	Około
+1	73	Timer ładowania
+1	74	Zasięg pokazywany po dotarciu do celu/etapu
+1	75	Timer klimat.
+1	76	Czas ładowania do 80%
+1	83	Adres:
+1	84	Telefon:
+1	85	Opłata za ładowanie:
+1	86	Płatny
+1	87	Bezpłatne
+1	88	Publiczne:
+1	89	Dostępna
+1	90	Niedostępna
+1	91	Otwarta całą dobę: Tak
+1	92	Zamknięte:
+1	93	stacje
+1	94	Powiększ, aby wybrać etap z mapy.
+1	96	Gniazdo domowe
+1	117	Włącz klimatyzację
+1	118	OK
+1	120	Szybkie:
+1	121	Zwykłe:
+1	122	Gniazdo przemysłowe niebieskie 3-pin
+1	123	Zresetować średnie zużycie energii?
+1	124	Średnie zużycie energii zostało zresetowane.
+1	126	 Stacje ładowania zostały zaktualizowane.
+1	127	Brak nowych stacji ładowania w obszarze wyszukiwania.
+1	128	Zresetować wszystko?
+1	129	Nazwa użytkownika i hasło muszą zostać wysłane do centrum w celu aktywacji.  Wysłać teraz?
+1	130	Reset zakończony.
+1	131	Ustawienia zabezpieczeń włączone.
+1	132	Nie udało się połączyć z centrum.
+1	133	Połączenie nieudane, spróbować ponownie?
+1	134	Bardzo niski stan baterii.⏎Szukać pobliskiej stacji ładowania?
+1	136	 zapisano jako nową stację ładowania.
+1	137	AWARIA ZASILANIA⏎Bezpiecznie zjedź na pobocze i natychmiast zatrzymaj pojazd.⏎Zaciągnij hamulec postojowy.
+1	138	AWARIA ZASILANIA⏎Zatrzymaj pojazd w bezpiecznym miejscu.⏎Nie kontynuuj jazdy.⏎Skontaktuj się z dealerem.
+1	140	 Zaktualizowano stacje ładowania w pobliżu domu.
+1	141	Bardzo niski stan baterii, zasięgu nie można pokazać na mapie.
+1	142	Informacja niedostępna, ponieważ cel jest dalej niż bieżący zasięg.
+1	143	Dodać jako⏎etap
+1	144	. Czy to OK?
+1	145	Dodać do celu?
+1	146	Zapisz przypomnienie o stacji ładowania przed włączeniem tej funkcji.
+1	147	Przywrócić wszystkie ustawienia domyślne?
+1	148	Potwierdzić poniższy program ładowania?
+1	149	Usunąć stację ładowania
+2	0	Ustawienia zapisane.
+2	2	 zapisano pod nr
+2	4	Stacja ładowania
+2	5	 usunięta.
+2	6	Brak dostępu do ustawień⏎timera.  Wyłącz⏎pojazd i włącz go ponownie, potem⏎spróbuj jeszcze raz.  Jeśli problem⏎nie ustąpi, skontaktuj się z dealerem.⏎Bieżąca godzina:
+2	8	Brak dostępu do ustawień⏎timera.  Wyłącz⏎pojazd i włącz go ponownie, potem⏎spróbuj jeszcze raz.  Jeśli problem⏎nie ustąpi, skontaktuj się z dealerem.⏎Bieżąca godzina:
+2	10	Timer nie jest ustawiony.  Przejdź do ustawień timera.
+2	11	Timer
+2	12	 nie jest ustawiony.  Przejdź do ustawień timera.
+2	14	Brak dostępu do ustawień⏎timera.  Wyłącz⏎pojazd i włącz go ponownie, potem⏎spróbuj jeszcze raz.  Jeśli problem⏎nie ustąpi, skontaktuj się z dealerem.⏎Bieżąca godzina:
+2	16	Ustaw włącznik zasilania pojazdu w pozycji ON, aby użyć tej funkcji.
+2	17	Ustawienia zostały włączone.
+2	18	Anulowano.
+2	19	Synchroniz. zegarów
+2	20	Zegary zsynchronizowane.⏎Bieżąca godzina:
+2	22	Godzina:
+2	23	Zegar systemu:
+2	24	Godzina:
+2	25	Połączyć się z centrum, aby zaktualizować stacje ładowania?
+2	26	Przywrócono ustawienia domyślne.
+2	27	Zegar timera różni się od zegara nawigacji GPS.  Zalecamy ustawienie zegara timera według GPS.
+2	28	Wyłączyć timer
+2	30	Nie ustawiono godziny startu ani końca.  Ustaw co najmniej jedną z nich.
+2	31	Funkcja niedostępna podczas aktualizacji zasięgu.
+2	34	Ogrzewanie szyby OFF
+2	35	Ogrzewanie szyby ON
+2	36	Powietrze
+2	37	Obieg wew
+2	40	Klimatyzacja OFF
+2	43	Stan
+2	47	Głośność i dźwięki
+2	48	Audio Bluetooth
+2	51	Tryb odtwarzania
+2	52	Ustawienia ekranu
+2	54	Ustawienia
+2	55	Podcasty
+2	57	Menu
+2	58	Tryb odtwarzania
+2	61	Playlisty
+2	62	Utwory
+2	63	Artyści
+2	64	Albumy
+2	65	Gatunki
+2	66	Kompozytor
+2	67	Wzmocnienie
+2	69	Mix
+2	70	Powtórz
+2	71	Lista stacji
+2	72	Losowo
+2	73	PŁYTA
+2	74	Wszyscy wykonawcy
+2	75	Wszystkie albumy
+2	76	Wszystkie utwory
+2	77	Audio wył.
+2	78	Filtr PTY
+2	79	Odśwież listę stacji radiowych
+2	80	Pauza
+2	81	Ekran
+2	83	Odtwarzaj
+2	85	Głośność CARWINGS
+2	87	Głośność TA
+2	88	Głośność dzwonka
+2	91	Głośność/prędkość
+2	92	Ustawienia
+2	93	Podcasty
+2	95	Kamera
+2	96	Tryb
+2	98	Głośność rozmówcy
+2	99	Głośność mikrofonu
+2	100	Menu
+2	102	Playlisty
+2	103	Artyści
+2	104	Albumy
+2	105	Utwory
+2	106	Gatunki
+2	107	Kompozytor
+2	108	Wróć
+2	109	Powtórz utwór
+2	110	Odtwa-⏎rzanie
+2	111	MIX płyta
+2	112	Powtórz folder
+2	113	MIX folder
+2	114	Głośność
+2	115	Głośność TA
+2	116	Normal
+2	117	MIX wsz.
+2	118	Losowo
+2	119	Powtórz
+2	121	Utwory
+2	122	Albumy
+2	123	1
+2	124	Wsz.
+2	125	Niska
+2	126	Średnio
+2	127	Wys.
+2	128	Wszystkie albumy
+2	129	Wszystkie utwory
+2	130	Wszyscy wykonawcy
+2	131	Powtarzanie OFF
+2	132	Powtórz wszystkie utwory
+2	133	Powtórz 1 utwór
+2	134	Powtórz grupę
+2	135	Filtr PTY
+2	136	Mix
+2	138	MIX wszystkie utwory
+2	139	MIX grupa
+2	140	Kanał
+2	141	Wybór PTY
+2	142	Wyjmij płytę
+2	143	Proszę czekać
+2	144	Wysuń płytę
+2	145	Błąd odczytu płyty
+2	146	Brak płyty
+2	147	Ładowanie płyty
+2	148	Odczyt płyty
+2	149	Obrazy przywrócone po zatrzymaniu pojazdu.
+3	0	Brak pamięci USB
+3	1	Sprawdź pamięć USB lub iPoda
+3	2	Odczyt pamięci USB
+3	3	Nie można odtworzyć
+3	4	Jasność
+3	5	MIX płyta
+3	6	MIX folder
+3	7	Powtórz folder
+3	8	Powtórz utwór
+3	9	Utwór
+3	11	AF (częstotl. alternatywne)
+3	12	MAGAZYN
+3	13	!!ALARM!!
+3	15	Audio wył
+3	16	Wyłącz mix
+3	17	Losowe utwory
+3	20	Losowe albumy
+3	21	Powtórz wszyst
+3	22	DZIECI
+3	26	MUZYKA COUNTRY
+3	27	KULTURA
+3	28	DOKUMENTY
+3	29	SŁOWO
+3	30	EDUKACJA
+3	32	 z
+3	34	EKONOMIA
+3	35	MUZYKA FOLK
+3	36	ROZRYWKA
+3	37	INFORMACJE
+3	38	MUZYKA JAZZ
+3	41	KLASYKA LEKKA
+3	44	MUZYKA KRAJOWA
+3	46	OLDIES
+3	47	MUZYKA RÓŻNA
+3	48	Nazwa stacji
+3	50	OPINIE
+3	51	MUZYKA POP
+3	53	Przerwanie PTY
+3	58	REG (regionalne)
+3	59	RELIGIA
+3	61	MUZYKA ROCK
+3	63	NAUKA
+3	64	SPOŁECZNE
+3	68	Sport
+3	70	TEST ALARMU
+3	72	PODRÓŻE
+3	73	POGOD
+3	75	MUZYKA KLASYCZNA
+3	76	WIADOMOŚCI
+3	77	Głos nawigacji
+3	78	Głośność nawigacji
+3	79	Dźwięk przycisk.
+3	81	Basy
+3	82	Wysok.
+3	87	PTY (rodzaj progr.)
+3	94	MIX wsz.
+3	95	Folder
+3	96	Artysta
+3	98	Powtórz utwór
+3	103	Balans L/P
+3	104	Nie zapisano
+3	105	Zatrzym.
+3	106	Powtarz. OFF
+3	107	Powtórz wszystkie
+3	108	Powtórz 1 utwór
+3	109	Powtórz grupę
+3	110	Brak obrazu
+3	111	Rozmowy
+3	112	MUZYKA LEKKA
+3	115	MIX wszystkie utwory
+3	116	MIX grupa
+3	117	WIADOM.
+3	118	MAGAZYN
+3	119	Info
+3	120	Sport
+3	121	Edukacja
+3	122	SŁOWO
+3	123	KULTURA
+3	124	NAUKA
+3	125	INNE
+3	126	Pop
+3	127	Rock
+3	128	LEKKA
+3	129	Lekka
+3	130	KLASYKA
+3	131	MUZYKA
+3	132	POGOD
+3	133	EKONOMIA
+3	134	DZIECI
+3	135	SPOŁECZ.
+3	136	Religia
+3	137	OPINIE
+3	138	PODRÓŻ
+3	139	ROZRYWKA
+3	140	Jazz
+3	141	Country
+3	142	KRAJOWA
+3	143	OLDIES
+3	144	Folk
+3	145	DOKUMENT
+3	147	ALARM!
+3	148	Audio⏎Bluetooth
+3	149	Dla bezpieczeństwa rozejrzyj
+4	0	Przerwanie alarmowe
+4	1	Brak podłączonego urządzenia audio.⏎Ponów połączenie z urządzenia audio.
+4	2	Audio Bluetooth niesparowane.
+4	3	Rozłączono z
+4	5	Rozłączono.
+4	6	Ponów połączenie z urządzenia audio.
+4	8	" nie jest możliwe z tym urządzeniem.
+4	9	Rozłączono Audio Bluetooth.
+4	10	Brak odpowiedniej listy.
+4	12	 zatrzymany
+4	13	Audio Bluetooth zatrzymane.
+4	14	Audio Bluetooth nie jest możliwe z tym urządzeniem.
+4	15	Szukanie wszystkich⏎stacji radiowych
+4	16	Przerwanie TA
+4	18	Kanały informacji
+4	19	Kanały informacji
+4	20	Kanał informacji
+4	21	Operator
+4	22	Ulubione kanały
+4	23	Edytuj listę kanałów
+4	24	Ustawienia kanału informacji
+4	25	Wybierz interwał pobierania
+4	26	Wybierz informacje kanału
+4	27	Pobieraj automatycznie
+4	29	Dodaj do ulubionych
+4	30	Zapisz ulubiony kanał
+4	31	Pauza
+4	32	Ulubione kanały
+4	33	CARWINGS ustaw.
+4	34	Dodaj do trasy
+4	35	Usuń kanał
+4	36	Zablokuj st.
+4	37	Zdjęcie
+4	38	Detale
+4	39	Pokaż mapę
+4	40	Dzwoń
+4	41	Dodaj nowy
+4	42	Odtwórz
+4	43	Blok.
+4	44	Odblokuj kanał
+4	45	Uruchom
+4	46	Kanały informacji
+4	47	Ponownie?
+4	48	Zainicjuj listę kanałów
+4	49	Nowy cel
+4	50	Dodaj do ulubionych
+4	51	Brak
+4	52	Włączenie
+4	53	Pozycja
+4	54	Edytuj listę kanałów
+4	55	OK
+4	56	Zainicjuj wszystkie ustawienia CARWINGS
+4	57	Usuń całą historię kanałów informacji
+4	58	Ustawienia wysyłania danych
+4	59	Aktualizuj listę stacji
+4	60	Kanał informacji
+4	62	Odczyt został⏎tymczasowo⏎zatrzymany.
+4	63	Do zapisania ulubionych ustawień zasilania potrzebne jest połączenie.  Połączyć teraz?
+4	64	Aby zapisać ustawienia, trzeba wysłać dane do centrum.  Wysłać teraz?
+4	65	Usługa wymaga subskrypcji.  Sprawdź subskrypcję i hasło.
+4	66	Pobieranie
+4	67	Pobieranie
+4	69	System zajęty.
+4	70	Nie udało się połączyć z centrum.
+4	71	Łączność telematyczna zajęta.  Spróbuj później.
+4	72	Zaktualiz.
+4	73	Brak usługi.
+4	74	Dodać do ulubionych?
+4	75	Pobrać ponownie?
+4	76	Połączyć ponownie z centrum?
+4	77	Pozostała dodatkowa treść.  Pobrać teraz?
+4	78	Nie udało się połączyć z centrum.
+4	79	Nie udało się połączyć z centrum.
+4	81	> chroniony.  Zastąpić?
+4	82	Kanał <
+4	83	> zablokowano.
+4	84	Uwierzytelnianie
+4	85	Kanał <
+4	86	> odblokowano.
+4	87	Usunąć wszystkie zapisy kanału informacji?
+4	88	Usunięto
+4	90	 już wybrano.  Zmienić?
+4	91	Automatyczne połączenie z kanałem <
+4	92	> nastąpi o
+4	95	Dzwoń
+4	98	Linia telefoniczna jest zajęta.
+4	99	Obliczyć trasę?
+4	100	Przejść do menu ustawień transmisji danych.
+4	101	Koniec przesyłu danych.
+4	102	Koniec przesyłu danych.
+4	103	Koniec transmisji danych.  Automatyczne połączenie jest wyłączone.
+4	104	Połączyć z centrum i zaktualizować listę kanałów?
+4	105	Zresetować listę wyświetlania?
+4	106	Lista kanałów przywrócona do domyślnej.
+4	107	Zresetować wszystkie ustawienia CARWINGS?
+4	108	Wszystkie ustawienia CARWINGS przywrócone do domyślnych.
+4	109	Informacje o pojeździe usunięte.
+4	110	Usuwanie
+4	112	Łączenie
+4	113	Połącz z operatorem
+4	114	Łączenie...
+4	115	Przerwać transmisję danych?
+4	117	Pobieranie info
+4	118	Pobierz info o ruchu
+4	119	Usuń
+4	120	?
+4	121	Kanał <
+4	122	> usunięto.
+4	123	Ustaw cel
+4	124	Połącz info o ruchu
+4	125	Mapa
+4	127	Ulubione POI
+4	128	Wypadek
+4	129	Ikony POI
+4	130	Ulubione POI
+4	131	Zapisz pozycję
+4	132	Zapisz pozycję
+4	133	Nowy cel
+4	134	Zmień trasę
+4	135	Usuń
+4	136	Anuluj
+4	138	Wróć
+4	139	Szczegóły
+4	140	Menu⏎mapy
+4	141	Wolno
+4	142	Ulubione POI
+4	143	Zmieniły się ograniczenia czasowe na trasie.  Przeliczyć?
+4	144	Zmieniły się ograniczenia czasowe na trasie.  Przeliczyć?
+4	145	Nie udało się znaleźć nowej trasy.
+4	146	Przewijanie skali budynków niedostępne w czasie jazdy.
+4	147	Szukaj objazdu, aby ominąć korek.
+4	148	Wybór ikon TMC
+4	149	Wybierz dostawcę TMC
+5	0	Objazd TMC
+5	1	Info o ruchu TMC
+5	2	Informacje o ruchu TMC
+5	3	Ruch na trasie
+5	4	Ruch w pobliżu
+5	5	Pogoda
+5	6	Wybór ikon TMC
+5	7	Wybierz dostawcę TMC
+5	8	Info o ruchu
+5	9	Zdarzenia i wypadki
+5	10	Stan ruchu
+5	11	Prognozy ruchu
+5	12	Objazd TMC
+5	13	Ruch na trasie
+5	14	Roboty drogowe
+5	15	Komunikaty o ruchu TMC
+5	16	Pokaż zdarzenia na mapie
+5	17	Zamknięcia i ogranicz.
+5	18	Pogoda i drogi
+5	19	Informacje
+5	20	Prognozy ruchu
+5	21	Pogoda
+5	22	Automat.
+5	23	Ręcznie
+5	24	Pilne informacje o ruchu TMC
+5	25	Przyjąć objazd?
+5	26	Wypadek
+5	27	Droga zamknięta
+5	28	Informacje
+5	29	Roboty drogowe
+5	30	Śliska droga
+5	31	Pogoda
+5	32	Uszkodzony pojazd
+5	33	Ruch pod prąd
+5	34	Uwaga
+5	35	Opóźnienie
+5	36	Mgła, słaba widoczność
+5	37	Zwężenie jezdni
+5	38	Duże wydarzenie
+5	39	Deszcz
+5	40	Zła nawierzchnia
+5	41	Śnieg
+5	42	Pojazd pod prąd
+5	43	Wiatr
+5	44	Zagrożenie - prognoza
+5	45	Opóźnienie - prognoza
+5	46	Ślisko - prognoza
+5	47	Pogoda - prognoza
+5	48	Start:
+5	49	Kon.:
+5	50	W połowie
+5	52	Koniec
+5	54	Sty.
+5	55	Lut.
+5	56	Wt.
+5	57	Kwi.
+5	58	Maj
+5	59	Cze.
+5	60	Lip.
+5	61	Sie.
+5	62	Wrz.
+5	63	Paź.
+5	65	Gru.
+5	66	opóźnienie
+5	67	Korek
+5	68	Spowolnienia
+5	69	Ruch stoi
+5	70	Nie znaleziono lepszej trasy.
+5	71	Nie odebrano informacji o pogodzie.
+5	72	Odebrano informacje o drogach.  Naciśnij MAP, aby zobaczyć więcej.
+5	73	Telefon
+5	74	Wybierz
+5	75	Książka tel. pojazdu
+5	76	Lista połączeń
+5	77	Kopiuj z pamięci telefonu
+5	78	Wpisz DANE klawiaturą
+5	79	Dodaj nowe kontakty
+5	80	Edytuj książkę telefoniczną pojazdu
+5	81	Książka telefoniczna pojazdu
+5	82	Pamięć telefonu
+5	83	Nazwa urz.
+5	84	Kod PIN
+5	85	Książka telefoniczna pojazdu
+5	86	Książka telefoniczna pojazdu
+5	88	Info Bluetooth
+5	89	Klawiatura
+5	90	Usuń dane z pamięci
+5	91	Edytuj
+5	92	Konfiguracja przesyłania danych
+5	93	Wybierz dostawcę
+5	94	Sparuj urządzenie
+5	95	Kopiuj z historii połączeń
+5	96	Sparowane telefony
+5	97	Lista sparowanych urządzeń
+5	98	Zestaw głośnom.
+5	100	Książka telefoniczna pojazdu
+5	101	Lista połączeń
+5	102	Pamięć telefonu
+5	104	Nr pozycji
+5	105	Automatyczne zawieszenie
+5	106	Pobrana lista
+5	107	Dodaj nowe kontakty
+5	108	Usuń dane z pamięci
+5	109	Edytuj książkę telefoniczną pojazdu
+5	110	Pobierz pełną listę numerów
+5	111	Wychodzące
+5	112	Połączenia przychodzące
+5	113	Kopiuj z pamięci telefonu
+5	114	Wpisz DANE klawiaturą
+5	115	Przychodz
+5	116	Dodaj nowy
+5	117	Wychodzące
+5	118	Wybierz
+5	119	Książka tel. pojazdu
+5	120	Lista połączeń
+5	121	Odbierz
+5	122	Telefon
+5	123	Czekaj
+5	124	Odrzuć
+5	125	Wycisz
+5	126	Wł. dźwięk
+5	127	Rozłącz
+5	128	Usuń
+5	130	Połącz
+5	131	Pobierz jeden element
+5	132	Paruj telefon
+5	133	Książka tel. auta
+5	134	Dom
+5	135	Ogólne
+5	136	Biuro
+5	137	Inne
+5	138	Edytuj
+5	139	Lista sparowanych urządzeń
+5	140	Pamięć
+5	141	Książka telefoniczna pojazdu
+5	142	Pamięć telefonu
+5	144	Dzwoń
+5	145	Usuń
+5	146	Sparuj urządzenie
+5	147	Pamięć telefonu
+5	148	Dzwonek pojazdu
+5	149	Kopiuj z historii połączeń
+6	0	Nr pozycji
+6	1	Sparowane telefony
+6	2	Zestaw głośnom.
+6	7	Klawiatura
+6	8	Wybierz dostawcę
+6	10	Lista połączeń
+6	11	Info Bluetooth
+6	13	Konfiguracja automatyczna
+6	14	Konfiguracja ręczna
+6	15	Ustawienia użytkownika
+6	16	Usuń wszystko
+6	17	Usuń
+6	18	Wybierz
+6	19	Usuń elementy z historii
+6	20	Urządzenie
+6	22	Numer zastrzeż.
+6	23	Numer zastrzeż.
+6	24	Rozmowa aktywna
+6	25	Łączenie rozmowy...
+6	26	Oczekuje
+6	27	Połącz. przych.
+6	28	itp
+6	30	Proszę czekać
+6	32	Imię
+6	33	Numer
+6	34	Typ
+6	35	Ustaw głośność VOL.
+6	38	Nazwa urz.
+6	39	Adres urządzenia
+6	40	Kod PIN
+6	41	Zaktualizować?
+6	42	Rozpocząć pobieranie?
+6	43	Rozpocznij parowanie urządzenia audio Bluetooth.  Wpisz
+6	44	, gdy pojawi się prośba o PIN.
+6	45	Łączenie telefonu.  Proszę czekać
+6	48	 kontakt(ów) pobrano.  Wolna pamięć:
+6	50	Pobieranie nieudane.
+6	51	Anulowanie pobierania.
+6	52	Pobieranie
+6	54	Telefon komórkowy Bluetooth niepodłączony.
+6	55	Łączenie telefonu.  Proszę czekać
+6	58	 połączony
+6	60	 rozłączono.
+6	62	 połączony
+6	63	Połączenie nieudane.
+6	64	Bluetooth wyłączony.
+6	65	Już wybrano.
+6	66	Usunąć pobraną książkę telefoniczną?
+6	67	Pobrana książka telefoniczna usunięta.
+6	69	 usunięty
+6	71	 zapisano jako wpis w książce telefonicznej pojazdu
+6	73	Usunąć
+6	76	 usunięty
+6	77	Sparuj telefon komórkowy, aby korzystać z zestawu głośnomówiącego.
+6	78	Książka telefoniczna pojazdu jest pełna.  Usuń wpis, aby dodać nowy.
+6	79	Usunąć całą książkę telefoniczną pojazdu, cały rejestr połączeń i całą książkę telefonu?
+6	80	Szukanie telefonu.  W telefonie wyszukaj urządzenie Bluetooth o nazwie
+6	81	.  Gdy pojawi się prośba, wpisz PIN
+6	82	.  Wyjście z ekranu anuluje wyszukiwanie.
+6	84	 połączony
+6	85	Pamięć zestawu głośnomówiącego usunięta.
+6	86	Usunąć całą książkę telefoniczną pojazdu?
+6	87	Książka telefoniczna pojazdu usunięta.
+6	88	Kontynuować?
+6	89	Czy parowane urządzenie Bluetooth to telefon?  Jeśli to urządzenie audio, wybierz "No".
+6	90	Przenieś książkę z telefonu Bluetooth.  Wpisz
+6	91	, gdy pojawi się prośba o PIN.
+6	92	Usunięto rejestr odebranych.
+6	93	Usunięto rejestr wychodzących.
+6	94	Usunąć rejestr połączeń wychodzących?
+6	95	Usunąć rejestr połączeń odebranych?
+6	96	Lista sparowanych telefonów jest pełna. Usuń urządzenie przed sparowaniem nowego.  Usunąć?
+6	97	Usunąć cały rejestr połączeń?
+6	98	Skróty usunięte.
+6	99	Usunąć
+6	102	 jest już na liście.  Usunąć
+6	105	 już połączony.
+6	106	Sprawdzanie pobierania
+6	108	Nie udało się połączyć z centrum.
+6	109	Nie udało się połączyć z centrum.
+6	111	 jest połączony.  Usunąć
+6	113	Nie wybrano telefonu.
+6	114	Pobrano.  Proszę czekać
+6	116	Bluetooth aktywny.  Naciśnij TEL, aby rozmawiać przez zestaw głośnomówiący.
+6	117	Nie można zawiesić rozmowy.
+6	118	Połączenie nieudane.
+6	121	Nie udało się zadzwonić.
+6	122	Zależnie od modelu trzeba chwilę odczekać przed ponownym użyciem telefonu.
+6	123	Nie można przejść do trybu telefonu.
+6	124	Użyj rozpoznawania mowy.
+6	125	Dodać do pamięci?
+6	127	 połączony.  Usunąć
+6	128	?  (usunie też urządzenie audio.)
+6	130	 ponownie połączony
+6	132	 ponownie połączony
+6	134	 wpisów już pobrano.  Po usunięciu wpisów można pobrać z telefonu.
+6	135	Pobrano
+6	136	 wpisów.  Proszę czekać.
+6	137	Operacja niemożliwa podczas zapisywania.  Proszę czekać.
+6	138	Nie udało się przejść do trybu głośnomówiącego.  Sprawdź telefon.
+6	139	Pasek gradacji
+6	140	Kontrola/regulacja
+6	141	Kontrola/regulacja (szczegóły)
+6	142	Sygnały pojazdu
+6	143	Pasek widma kolorów
+6	144	Diagnostyka ekranu (szczegóły)
+6	145	Informacje o błędach (szczegóły)
+6	146	Informacje o błędach
+6	147	Informacje o błędach (szczegóły)
+6	148	Korekta przesunięcia kamery cofania
+6	149	Panel dotykowy (szczegóły)
+7	0	Informacje o wersji (szczegóły)
+7	1	Nawigacja
+7	2	Zestaw głośnom., CARWINGS
+7	3	Informacje o wersji
+7	4	Korekta kąta skrętu
+7	5	Kontrola/regulacja (szczegóły)
+7	6	Diagnostyka ekranu
+7	7	Kalibracja prędkości
+7	8	Diagnostyka CAN auta
+7	9	Głośność zestawu głośnomówiącego
+7	10	Menu diagnostyki systemu
+7	11	Diagnostyka AV
+7	12	Ustawienia zegara
+7	13	Przesył danych
+7	14	Diagnostyka AV (szczegóły)
+7	15	Diagnostyka CAN pojazdu (szczegóły)
+7	17	Autodiagnoza
+7	18	Diagnostyka ekranu
+7	20	Nawigacja (szczegóły)
+7	21	Diagnostyka ekranu (szczegóły)
+7	22	Diagnostyka CAN auta
+7	24	Diagnostyka AV
+7	25	Informacje o wersji
+7	26	Info
+7	27	Kontrola/regulacja
+7	28	Zestaw głośnom., CARWINGS
+7	29	Głośność zestawu głośnomówiącego
+7	30	Test mikrofonu
+7	31	Kolejne info o błędach
+7	32	Usuń rejestr połączeń jednostki
+7	33	Ekran błędnej pozycji
+7	34	Ekran błędnej pozycji (szczegóły)
+7	35	Usuń rejestr
+7	36	Przywróć domyślne
+7	37	Korekta kąta skrętu
+7	38	Kalibracja prędkości
+7	39	Panel dotykowy (szczegóły)
+7	40	Pasek widma kolorów
+7	41	Pasek gradacji
+7	42	Sterownik
+7	43	Informacje o czujnikach
+7	44	Sygnał
+7	45	Antena GPS
+7	47	Głośn
+7	48	Średni
+7	49	Niska
+7	50	Ustaw
+7	51	Zeruj
+7	53	Serwis
+7	54	Serwis zdalny, suma przebiegu
+7	55	Dźwięk podstawowy
+7	56	Wyjście dźwięku (szczegóły)
+7	57	Test głosu nawigacji
+7	58	Test dźwięku głosu tel.
+7	59	Wyślij
+7	60	Informacje o wersji (szczegóły)
+7	71	Sygnały pojazdu
+7	72	Biały ekran
+7	73	Nawigacja
+7	75	Kamera
+7	76	Diagnostyka CAN pojazdu (szczegóły)
+7	77	Diagnostyka AV (szczegóły)
+7	78	Głosowe wskazówki bezpiecznej jazdy
+7	80	Ustawienia zegara
+7	82	Kalibracja ekranu dotyk.
+7	83	Test reakcji panelu dotykowego
+7	84	Inicjalizacja danych użytkownika
+7	85	Przesył danych
+7	86	Rok
+7	87	Data
+7	88	Godz.
+7	89	Minuty
+7	90	Połączenie z centrum kontroli jakości
+7	91	Inicjalizacja danych użytkownika (szczegóły)
+7	92	Zestaw głośnom., CARWINGS (szczeg.)
+7	93	Skręt w
+7	94	Ustaw P/L lub góra/dół dla
+7	95	Prędkość pojazdu
+7	96	Światła
+7	97	Ham. postoj.
+7	98	Wsteczny
+7	99	przełącznik zasilania
+7	100	Radio satelitarne XM:
+7	104	Monitoring
+7	105	Błąd połączenia VCAN uCOM
+7	106	Wersja mapy:
+7	107	Jednostka przełączników (główna):
+7	108	Oprogr. przełączników:
+7	109	Oprogramowanie ekranu przedniego:
+7	110	Oprogramowanie panelu radia:
+7	111	Silnik rozpoznawania mowy:
+7	112	Silnik syntezy mowy:
+7	113	Oprogramowanie Bluetooth:
+7	114	Kalibr. prędkości
+7	115	W lewo
+7	116	W prawo
+7	117	Sterownik CAN
+7	118	Komunikacja AV
+7	119	Błąd połączenia przełączników
+7	121	Błąd połączenia wyświetlacza
+7	122	Błąd połączenia anteny GPS
+7	125	Błąd połączenia modułu Bluetooth
+7	126	Błąd połączenia TCU
+7	127	Błąd komunikacji GPS
+7	128	Błąd wewnętrzny jednostki sterującej
+7	130	Aplikacja (NK2):
+7	131	CAN uCOM oprogr.:
+7	132	BOLERO oprogr.:
+7	133	Rozpoznawanie mowy, wersja gramatyki:
+7	134	Synteza mowy, wersja danych:
+7	135	Wersja danych rej:
+7	136	DTV oprogr.:
+7	137	TCU oprogr.:
+7	138	SIŁA SYGNAŁU
+7	140	Błąd połączenia AVM
+7	141	Błąd połączenia sonaru AVM
+7	146	Błąd komunikacji IC2 ekranu przód
+7	147	Błąd FLASH ROM wyświetlacza
+7	148	Zwarcie anteny GPS
+7	149	Błąd zasilania USB
+8	0	Błąd komunikacji kontrolera USB
+8	1	Dotknij ekranu.
+8	2	Błąd połączenia kamery cofania
+8	3	Stan
+8	4	Licznik
+8	7	Błąd połączenia audio
+8	8	Błąd połączenia transmisji cyfrowej.
+8	9	IT master (CAN pojazdu)
+8	10	IT master (AV)
+8	11	Naciśnij MENU, dotykając każdego "+".⏎MAP anuluje.
+8	12	MENU kończy
+8	14	W lewo
+8	15	W prawo
+8	16	Poprawne.
+8	19	Błąd pierwszej komunikacji przełącz.
+8	20	Błąd komunikacji ze wzmacniaczem
+8	21	Numer kodu:
+8	22	Kalibracja czujnika kąta skrętu
+8	25	Poprzedni⏎
+8	26	Jeśli gradacja jest zła, zajrzyj do instrukcji.
+8	27	Autodiagnoza nie wykryła błędów.⏎⏎Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.
+8	28	Połączenie prawidłowe.⏎⏎Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.
+8	29	Autodiagnoza wykryła błąd.⏎⏎Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.
+8	30	Błędy połączeń są pokazane poniżej.  Szczegóły diagnostyczne: funkcja Kontrola/regulacja lub instrukcja serwisowa.⏎⏎IT master
+8	31	Usunąć rejestr błędów?
+8	32	Zresetować rejestr diagnostyki CAN pojazdu?
+8	33	Zresetować rejestr diagnostyki AV?
+8	35	Zresetować?
+8	36	Usunąć rejestr połączeń?
+8	37	Trwa inicjalizacja
+8	38	⏎System uruchomi się ponownie po inicjalizacji.  Proszę czekać.  Nie zmieniaj położenia włącznika zasilania.
+8	39	Autodiagnoza w toku
+8	41	Pobieranie informacji o wersji
+8	43	Usuwanie danych Flash.  Kontynuować?
+8	44	Ustawienia, dane itp. w pamięci FLASH⏎Usunąć wszystko?⏎- Rejestry⏎- Książka telefoniczna itp.
+8	45	Aktualiz.
+8	47	Włóż kartę SD do inicjalizacji do gniazda A i zamknij wyświetlacz.  Dotknij OK, aby rozpocząć inicjalizację.
+8	48	Inicjalizacja.  Nie wyłączaj zasilania.
+8	49	Nie można odczytać karty SD.  Sprawdź kartę SD (gniazdo A).
+8	50	Nie można ukończyć inicjalizacji.  Można zainicjować tylko starszą wersję.
+8	51	Inicjalizacja zakończona.  Wyjmij kartę SD (gniazdo A).
+8	52	Nie można ukończyć inicjalizacji.  Sprawdź kartę SD (gniazdo A).
+8	53	<<Test systemu>>
+8	54	Podłączono narzędzie diagnostyczne CONSULT: konfiguracja niemożliwa.
+8	55	Ta funkcja jest niedostępna, gdy podłączone jest narzędzie diagnostyczne CONSULT.
+8	56	Anulowano.
+8	58	Kalibracja ustawiona.
+8	60	Informacje
+8	61	GPS
+8	62	Wersja nawigacji
+8	63	Przypomn. 2
+8	64	Położenie
+8	65	Pogoda
+8	66	Ruch w pobliżu
+8	67	Język
+8	69	GPS
+8	70	Wersja nawigacji
+8	71	Serwis
+8	72	Położenie
+8	73	Info o ruchu TMC
+8	74	Zadzwoń
+8	75	Detale
+8	76	Mapa
+8	77	Przypomn. 1
+8	78	Przypomn. 3
+8	79	Przypomn. 4
+8	80	Zeruj dystans
+8	81	Interwał
+8	82	Uwaga
+8	83	Resetuj
+8	84	Przypomn. 1
+8	85	Przypomn. 3
+8	86	Przypomn. 4
+8	87	Rozpoznawanie mowy
+8	89	Język
+8	93	2D
+8	94	3D
+8	96	Poza zasięgiem
+8	97	Przybliżona wysokość
+8	98	Liczę
+8	99	Szerokość
+8	106	Wersja programu:
+8	107	Wersja mapy:
+8	110	Błąd odczytu danych mapy.
+8	112	ROK
+8	113	Długość
+8	114	Niedz.
+8	115	Poniedziałek
+8	116	Wtorek
+8	117	Środa
+8	118	Czwartek
+8	119	Piątek
+8	120	Sobota
+8	121	Liczba satelitów
+8	122	pomiar
+8	123	czeka
+8	125	Kod jednostki:
+8	126	Numer seryjny:
+8	127	Kod potwierdzenia:
+8	128	Serwis
+8	129	Obowiązkowy serwis:
+8	130	Naciśnij INFO i wybierz serwis, aby zmienić ustawienia.
+8	131	Można pokazać tylko jeden rok.  Wpisz nową datę/godzinę.
+8	132	Nieznana nazwa ulicy.  Informacje pojawią się po wjechaniu na drogę znaną systemowi.
+8	133	Szukaj
+8	135	Brak usługi informacji o ruchu TMC.
+8	136	Brak dostępnych informacji.
+8	137	Menu
+8	138	Cel
+8	139	Trasa
+8	140	Informacje
+8	141	Ustawienia
+8	143	Ustawienia
+8	144	Preferencje trasy
+8	145	Strefy do ominięcia
+8	146	Rozmiar strefy
+8	147	Dźwięk
+8	148	Dystans
+8	149	Grupa
+9	0	Adresy
+9	1	Ikona
+9	2	Dom
+9	3	Adresy
+9	4	Kolejność
+9	5	Zapisane trasy
+9	6	Zm. nazwę
+9	7	Zegar
+9	8	Przewijanie mapy
+9	9	Nawigacja
+9	10	Ustawienie lewe
+9	11	Ikony POI
+9	12	Ustawienia POI
+9	13	Usuń zapisane dane
+9	14	Imię
+9	15	Strefa czasowa
+9	16	Wybierz język
+9	17	Ustawienia bezpiecznej jazdy
+9	18	Inne
+9	19	Zapisane trasy
+9	20	Orientacja mapy
+9	21	Czas trasy
+9	22	Tryb wyszukiwania
+9	23	Zapisane cele
+9	24	Telefon, CARWINGS
+9	25	Kąt 3D
+9	26	Strefy do ominięcia
+9	27	Dom
+9	28	Ustawienia wysyłania danych
+9	29	Ustawienia mapy
+9	30	Ustawienia mapy
+9	31	Usuń historię poprzednich celów
+9	32	Usuń poprzedni cel
+9	33	Kamera
+9	34	Wskazówki na skrzyżowaniach
+9	36	Kryteria trasy
+9	37	Import danych
+9	38	Eksport danych
+9	39	Ustawienia
+9	40	Skala mapy
+9	41	Ostrzeżenia fotoradar
+9	42	Klawiatura
+9	43	Czas letni
+9	44	Ekran
+9	46	Nawigacja
+9	47	Adresy
+9	48	Rozpoznawanie mowy
+9	49	Głośność i dźwięki
+9	50	Zegar
+9	51	Komfort
+9	52	Telefon
+9	53	Język i jednostki
+9	54	Linie przewidywanej trasy
+9	55	stopy
+9	57	Dodaj
+9	59	Mapa
+9	60	Przywróć
+9	61	Szpital
+9	62	Hotel
+9	63	Restauracje
+9	64	MOP
+9	65	Poz. 1
+9	66	Poz. 2
+9	67	Poz. 3
+9	68	Poz. 4
+9	69	Ikony celu/etapów
+9	70	Szer./dł. geograficzna
+9	71	Ikony książki adresowej
+9	72	Ikony CARWINGS
+9	73	Ikony info o ruchu
+9	74	Ustawienie lewe
+9	75	Zmień pozycję
+9	77	Usuń
+9	78	Kolejność
+9	79	Zamień
+9	80	Zm. nazwę
+9	81	Informacje o ruchu TMC
+9	82	Preferencje trasy
+9	83	Popraw pozycję pojazdu
+9	84	Ikony POI
+9	85	Ustawienia POI
+9	86	Domyślne ustawienia nawigacji
+9	87	Przewijanie mapy
+9	88	Zmień widok
+9	89	Dom
+9	90	Dom (brak)
+9	91	Zapisane cele
+9	92	Zapisane trasy
+9	93	Strefy do ominięcia
+9	94	Usuń zapisane dane
+9	95	Skala mapy
+9	96	Usuń strefy do ominięcia
+9	97	Usuń lokalizację domu
+9	98	Usuń poprzedni punkt startu
+9	99	Usuń zapisane lokalizacje
+9	100	Usuń zapisane trasy
+9	101	Usuń historię poprzednich celów
+9	102	Podział ekranu
+9	103	Skrzyżowanie
+9	104	Rozmiar strefy
+9	105	Zmień pozycję
+9	106	Format zegara (24h)
+9	107	Pokaż godzinę
+9	108	Dystans
+9	109	Kierunek
+9	110	Ikona
+9	111	Grupa
+9	112	Imię
+9	113	Zapisz pozycję
+9	114	Zmień trasę
+9	115	Info POI
+9	116	Automatyczne oświetlenie kabiny
+9	117	Czułość świateł
+9	118	Interwał wycieraczek wg prędkości
+9	119	Przywróć ustawienia domyślne
+9	120	Ustawienia kanału informacji
+9	122	Ustawienia ekranu
+9	123	Orientacja mapy
+9	124	Tryb wyszukiwania
+9	125	Wskazówki na skrzyżowaniach
+9	126	Wybierz informacje kanału
+9	127	Wybierz interwał pobierania
+9	128	Pobieraj automatycznie
+9	129	Inne
+9	130	Ustawienia bezpiecznej jazdy
+9	131	Usuń książkę adresową
+9	132	Usuń wszystkie poprzednie cele
+9	133	Konfiguracja przesyłania danych
+9	134	Strefa czasowa
+9	138	Kryteria trasy
+9	139	Przes. (godz.)
+9	142	Wybierz język
+9	143	Jednostki
+9	145	Selektywne odblokow. drzwi
+9	146	Blokada Intelligent Key
+9	147	Zapisz bieżącą trasę
+9	148	Czas letni
+9	149	Małe litery
+10	0	Wielkie
+10	1	wsz.
+10	2	Ikona na mapie
+10	3	Ograniczenie prędkości na mapie
+10	4	Kąt 3D
+10	6	Lista manewrów
+10	7	Telefon, CARWINGS
+10	8	Aktualizacja programu
+10	9	Sortuj
+10	10	Dodaj
+10	11	Zmień pozycję
+10	12	Zmień pozycję
+10	13	Przesunięcie (min)
+10	14	Autostrada
+10	15	Edytuj
+10	16	Inne
+10	17	Automatyczny widok autostrady
+10	18	Skręt
+10	19	Czas trasy
+10	20	Udostępniaj dane pojazdu
+10	21	Usuń udostępnione dane pojazdu
+10	23	Audio na mapie
+10	24	Ustawienia mapy
+10	25	Ustawienia mapy
+10	26	Powrót
+10	27	Poziom czerni
+10	28	Klawiatura
+10	29	Auto północ przy zoomie
+10	30	Import danych
+10	31	Eksport danych
+10	32	Import
+10	33	Eksport
+10	35	Zapisane cele
+10	36	Ostrzeżenia fotoradar
+10	37	Ikona fotoradaru (mapa)
+10	38	Ostrzeżenie o fotoradarach
+10	39	Tylko na wyznaczonej trasie
+10	40	Dom
+10	41	Aktualizuj program
+10	42	Usuń strefy do ominięcia
+10	43	Usuń zapisaną trasę
+10	44	Usuń zapisaną pozycję
+10	45	Usuń strefę omijaną
+10	46	Usuń zapisane trasy
+10	47	Usuń zapisane lokalizacje
+10	48	Dzień
+10	49	Noc
+10	50	Info o stacji
+10	51	wł.
+10	52	Usuń poprzedni cel
+10	53	Inicjalizacja karty SD z mapami
+10	54	Zwięzła
+10	55	Pełna
+10	56	Duża
+10	57	Średnio
+10	58	Mała
+10	60	2D
+10	63	3D
+10	64	Północ u góry
+10	65	Kierunek
+10	66	Kierunek jazdy u góry
+10	67	Pies
+10	68	Kot
+10	70	Trąbka
+10	71	Klakson
+10	74	Dzwon
+10	75	Zgrzyt
+10	76	Fala
+10	77	Dźwięk
+10	78	Gong
+10	79	Melodia
+10	80	Brak
+10	89	Restauracje
+10	91	Rodzina
+10	92	Czas wolny
+10	93	Praca
+10	94	Noclegi
+10	95	Znajomi
+10	96	Brak
+10	97	Brak
+10	98	Inne
+10	99	Co 60 min
+10	100	Co 120 min
+10	101	Co 30 min
+10	103	L
+10	104	P
+10	105	Pr
+10	106	T
+10	107	Automat.
+10	115	Polski
+10	119	Nieokreślone
+10	120	Wybrany
+10	121	Etap
+10	122	Cel
+10	125	Cała mapa
+10	126	Naciśnij /, aby⏎zmienić tryb.
+10	127	Góra
+10	128	W dół
+10	129	godz
+10	130	Skręt
+10	131	Wskazówka 1
+10	132	Wskazówka 2
+10	135	Usunąć wszystkie zapisane lokalizacje?
+10	136	Usunąć wszystkie strefy omijane?
+10	137	Przywrócić domyślne ustawienia nawigacji?
+10	138	Usunąć wszystkie zapisane trasy?
+10	139	Miejsce zapisano jako wpis w książce adresowej
+10	141	Usunąć wszystkie poprzednie cele?
+10	142	Dom nie jest zapisany.  Zapisać adres?
+10	143	Usunąć pozycję domu?
+10	144	Usunąć poprzedni punkt startu?
+10	146	 połączony
+10	147	Usunąć
+10	149	Usunąć
+11	0	Usunąć
+11	2	Bieżąca pozycja została poprawiona.
+11	3	Zmiana audio⏎
+11	6	Zmiana audio
+11	7	 zakończone.
+11	8	Nie można przełączyć audio
+11	9	 nie powiodło się.
+11	13	Brak danych dla tego miejsca.
+11	14	Etap zmieniony.
+11	15	Etap usunięty.
+11	16	Adres domu zapisany.
+11	17	Bieżącą trasę zapisano jako trasę <
+11	19	Zapisano już 200 miejsc.  Usuń niektóre, aby dodać nowe.
+11	20	Pamięć pełna.  Trasa niezapisana.
+11	21	Zmieniono priorytet trasy.
+11	24	Proszę czekać
+11	27	Anulować ustawienia kierunku?
+11	28	Zresetować?
+11	29	Trasa musi zawierać etap i cel.
+11	30	Usunąć udostępnione dane pojazdu?
+11	31	Zapisać bieżącą trasę?
+11	32	Usunąć
+11	34	Przywrócić wszystko?
+11	36	Przywróć ustawienia domyślne.
+11	37	Przywrócono ustawienia domyślne.
+11	38	Zdefiniowano już 10 stref do ominięcia.  Usuń niektóre, aby dodać nowe.
+11	40	 usunięty
+11	41	Zapisane lokalizacje usunięte.
+11	42	Przywróć ustawienia domyślne.
+11	43	Usuń kierunek ostrzeżenia i ustaw wszystkie kier.
+11	44	Pozycja domu usunięta.
+11	45	Zapisane trasy usunięte.
+11	46	Usunięto strefy omijane.
+11	47	Poprzedni punkt startu usunięty.
+11	48	Poprzednie cele usunięte.
+11	50	 usunięty
+11	52	 usunięty
+11	54	 usunięty
+11	55	Nie wykryto karty SD.  Włóż kartę SD do systemu.
+11	56	Aktualizacja danych
+11	58	Eksport danych
+11	60	Wyjęto kartę SD.  Eksport przerwany.
+11	61	Karta SD zawiera już wyeksportowane dane użytkownika.  Zastąpić?
+11	62	Za mało miejsca na karcie SD.
+11	63	Eksport nieudany.
+11	64	Eksport zakończony.  Wyjmij kartę SD.
+11	65	Wyjęto kartę SD.  Import przerwany.
+11	66	Import zakończony.  Wyjmij kartę SD.
+11	67	Import nieudany.
+11	68	Liczba elementów do importu przekracza dozwoloną liczbę
+11	69	 (maks.
+11	71	Bieżącą trasę zapisano jako trasę <
+11	73	Cel
+11	74	Miejsca ciekawe
+11	75	Dom
+11	76	Ulubione POI
+11	77	Adres
+11	78	Numer telefonu
+11	79	Adresy
+11	80	Inne trasy
+11	81	Szer./dł. geograficzna
+11	82	Wjazd/zjazd autostrady
+11	83	Centrum
+11	84	Skrzyżowanie
+11	85	Nowy adres
+11	86	Zmień kraj
+11	87	W pobliżu celu
+11	88	Edytuj
+11	89	Dodaj etap
+11	90	Historia
+11	91	Następna strona
+11	92	Dom
+11	93	Ulubione POI
+11	94	Edytuj
+11	95	Miejsca ciekawe
+11	96	Mapa
+11	97	Szer./dł. geograficzna
+11	98	Adresy
+11	99	Adres
+11	100	Sortuj
+11	101	Mapa
+11	102	Start
+11	103	Dodaj etap
+11	104	Inne trasy
+11	105	Wjazd/zjazd autostrady
+11	106	Centrum
+11	107	Skrzyżowanie
+11	108	Poprzedni punkt startu
+11	109	Zapisane trasy
+11	110	nazwą
+11	111	Wjazd
+11	112	Zjazd
+11	113	Imię
+11	114	Dystans
+11	115	Numer
+11	117	Ulica
+11	118	1. ulica
+11	119	2. ulica
+11	120	Miasto
+11	122	Pokaż na trasie
+11	123	Szukaj w pobliżu celu
+11	124	W pobliżu bieżącej pozycji
+11	125	Jedź tu
+11	126	Wejście POI
+11	127	Zmień pozycję
+11	128	Nowy adres
+11	129	Kraj
+11	130	Kod
+11	131	Ulica
+11	133	Wybierz miasto
+11	134	W pobliżu bieżącej pozycji
+11	135	W pobliżu celu
+11	136	Jedzenie
+11	137	Noclegi
+11	138	Parkingi
+11	139	Podróż
+11	140	Stacje paliw
+11	141	Zdrowie
+11	142	Banki, poczty
+11	143	Praca
+11	144	Sklepy
+11	145	Urzędy
+11	146	Atrakcje turystyczne
+11	147	Rozrywka
+11	149	Szukaj wzdłuż trasy
+12	0	Dom
+12	1	Miasto
+12	2	Kraj
+12	3	Nazwa
+12	4	Info o trasie
+12	5	Historia
+12	6	Następna strona
+12	7	Lista
+12	8	Bez numeru
+12	9	Usuń
+12	10	Wg kategorii
+12	11	Spacja
+12	12	Inne trasy
+12	13	Zmień trasę
+12	14	Zmień kraj
+12	15	Stacja ładowania
+12	16	Nowa kategoria
+12	17	W pobliżu punktu na mapie
+12	18	Ulubione POI
+12	20	Wsc
+12	21	Zachód
+12	22	Północ
+12	23	Istniejąc
+12	25	Nazwa
+12	26	Adres
+12	27	Telefon
+12	28	Autostr.
+12	30	⏎Dodano etap 1 do trasy.
+12	32	⏎Dodano etap 2 do trasy.
+12	34	⏎Dodano etap 3 do trasy.
+12	36	⏎Dodano etap 4 do trasy.
+12	38	⏎Dodano etap 5 do trasy.
+12	39	Przed wyjazdem sprawdź dostępność usługi.  Ustawić jako cel?
+12	40	Anulowanie trasy.  Aby zmienić bieżącą trasę, przejdź do menu trasy i wybierz edycję.  Anulować bieżącą trasę?
+12	41	Numer niedostępny.  Wybierz trasę na mapie i dotknij OK.
+12	42	Pamięć pełna.  Etap niezapisany.
+12	43	Nie znaleziono obiektu.  Wpisz dane ponownie.
+12	44	Obliczanie trasy do domu.
+12	46	⏎Ustaw jako nowy cel.
+12	48	Skala budynków niedostępna.
+12	49	Brak POI tej kategorii wzdłuż trasy.
+12	50	Brak danych dla tego miejsca.
+12	52	Obliczanie trasy do
+12	54	Za dużo obiektów.  Szukaj tylko obiektów w pobliżu.
+12	55	Cel już wprowadzony.  Dodać adres do trasy?
+12	56	Usunąć cel i wszystkie etapy?
+12	58	Cel i wszystkie etapy usunięte.
+12	59	Brak pasujących informacji.
+12	60	Brak pasujących informacji.
+12	62	⏎Dodano etap 1 do trasy.
+12	64	⏎Dodano etap 2 do trasy.
+12	66	⏎Dodano etap 3 do trasy.
+12	68	⏎Dodano etap 4 do trasy.
+12	70	⏎Dodano etap 5 do trasy.
+12	72	⏎Ustaw jako nowy cel.
+12	73	Trasa
+12	74	Dodaj cel
+12	75	Objazd
+12	76	Kryteria trasy
+12	77	Zmień trasę
+12	78	Lista manewrów
+12	79	Wejście POI
+12	80	Info POI
+12	81	Wyznacz trasę
+12	82	Info o trasie
+12	83	Zmień trasę
+12	84	Głos
+12	85	Zmień etap
+12	86	Zmień cel
+12	87	Zaawansowane kryteria trasy
+12	88	Dodaj etap
+12	89	Dodaj cel
+12	90	Zmień kolejność
+12	91	Głos nawigacji
+12	92	Najszybsza
+12	93	Unikaj autostrad
+12	94	Objazd
+12	95	Kryteria trasy
+12	96	Zapisz trasę
+12	97	Lista manewrów
+12	98	Symulacja
+12	99	Używaj promów
+12	100	Najszybsza
+12	101	Min. autos.
+12	102	Najkrót.
+12	103	Dodaj cel
+12	104	Dodaj etap
+12	105	Pozycja
+12	106	Unikaj opłat
+12	111	Wznów trasę
+12	112	Anuluj trasę
+12	113	Najszybsza
+12	114	Min. autostr.
+12	115	Najkrótsza
+12	116	Głos
+12	117	Oblicz
+12	118	Przelicz
+12	119	Najszybsza
+12	120	Najkrótsza
+12	121	Unikaj/ogranicz drogi płatne
+12	122	Zmień kolejność
+12	123	Zmień trasę
+12	124	Komunikaty o ruchu TMC
+12	125	Zaawansowane kryteria trasy
+12	126	Najkrótsza
+12	127	Najszybsza
+12	128	Min. autostr.
+12	129	Drogi z ograniczeniem czasowym
+12	130	Używaj stref do ominięcia
+12	131	Automatyczna nowa trasa
+12	132	Info o trasie
+12	133	Używaj info o ruchu na żywo
+12	140	NIEZNANA ULICA
+12	141	WJAZD
+12	142	NIEZNANA ULICA
+12	143	(PRZYSTAŃ PROMOWA)
+12	144	WJAZD NA AUTOSTR.
+12	145	ZJAZD Z AUTOSTRADY
+12	146	BRAMKI
+12	147	Jedź zgodnie z bieżącymi ograniczeniami ruchu.
+12	148	Trwa obliczanie nowej trasy.
+13	0	Usunąć bieżącą trasę?
+13	1	Przywrócić poprzednią trasę?
+13	2	Obliczanie
+13	5	Usunąć etap
+13	7	Cel został zmieniony.
+13	8	Cel został usunięty.
+13	10	Dla najkrótszej trasy nie uwzględnia się informacji o ruchu.
+13	11	Zapisać bieżącą trasę?
+13	13	Usunąć cel?
+13	14	Przeliczono tylko jedną trasę, aby zapisać etapy.
+13	15	Etap
+13	16	 zmieniono na cel.
+13	19	Etap
+13	20	 zmieniono na etap
+13	25	Zatrzymaj bieżącą trasę.
+13	28	Cel zmieniono na punkt pośredni
+13	30	Odcień
+13	31	Kolor
+13	32	Jasność
+13	33	Kontrast
+13	34	Tło
+13	114	Nast
+13	120	W
+13	122	PARKING
+13	123	Ostatnie 5
+13	124	Wszystkie
+13	125	Wyniki
+13	127	Mapa
+13	129	ANULUJ
+13	130	nazw
+13	131	grupa
+13	132	ikona
+13	133	numer
+13	134	OTOCZENIE
+13	135	ZOOM⏎-
+13	136	ZOOM⏎+
+13	140	Brak trasy
+13	141	Resetuj interwał
+13	142	Czas podróży
+13	143	Mijany węzeł
+13	144	Bieżąca droga
+13	145	Poprzednia droga
+13	146	Za
+14	52	PON.
+14	56	Za
+14	66	OK
+14	69	Ponowne włączanie ekranu...
+14	70	Naciśnij /, aby włączyć ekran.
+14	71	Automat.
+14	72	Abu Zabi
+14	79	Ateny
+14	80	Atlantyk
+14	82	Azory
+14	83	Bagdad
+14	86	Pekin
+14	87	Belgrad
+14	88	Bogota, Lima
+14	91	Bukareszt
+14	93	Kair
+14	94	Kalkuta
+14	96	R.Z.Przyl.
+14	99	Centralny
+14	100	Ameryka Środkowa
+14	102	Wschodni
+14	103	Jekaterynbur
+14	105	Grenlandia
+14	108	Hawaje
+14	114	Jerozolima
+14	116	Katmandu
+14	120	Londyn
+14	122	Meksyk
+14	123	Atlantyk środkowy
+14	124	Midway, Samoa
+14	125	Moskwa
+14	126	Górski
+14	128	Nowa Fundl.
+14	130	Pacyfik
+14	131	Paryż
+14	137	Seul
+14	140	Teheran
+14	141	Tokio
+14	143	Afryka Zachodnio-Środkowa
+15	22	Następna droga
+15	25	Następna droga
+15	27	⏎Ustawiono jako nowy cel.
+15	28	OK
+15	32	Anuluj
+15	33	POI
+15	34	Pozostała trasa
+15	35	Włóż kartę SD, aby rozpocząć aktualizację programu, i dotknij OK.
+15	36	Warunki ruchu się zmieniły,
+15	37	Za
+15	38	Przekroczono maksymalną odległość do celu lub etapu.
+15	39	Brak drogi w pobliżu.  Nawigacja wznowi się po wjechaniu na trasę.
+15	40	Nie znaleziono drogi wokół etapu
+15	42	Nie znaleziono drogi wokół celu.
+15	43	Etap i cel są zbyt blisko siebie.
+15	44	Brak trasy alternatywnej.
+15	45	Trasa zmieniona tak, by objąć drogi z ograniczeniem czasowym.  Przestrzegaj oznakowania.
+15	48	Nie znaleziono szybszej trasy.
+15	49	Nie znaleziono trasy.
+15	50	Trasa zostanie przerwana.  Nawigacja poprowadzi do pobliskiej drogi.
+15	51	Trasa nie zawsze jest dostępna.  Przestrzegaj lokalnych przepisów.
+15	52	Ustawić cel jako punkt na autostradzie?
+15	54	Jesteś poza trasą.
+15	55	Obliczanie...
+15	56	Trasa przecina strefę do ominięcia.
+15	57	Etap w strefie omijanej, trasa przez nią przejdzie.
+15	58	Cel/etap zbyt blisko bieżącej pozycji.
+15	59	ZABLOK.
+15	60	Proszę czekać.
+15	61	Rozpoznawanie mowy
+15	62	Lista poleceń
+15	63	Krótkie odpowiedzi głosowe
+15	64	Potwierdzaj polecenia
+15	67	Telefon
+15	68	Nawigacja
+15	69	Książka telefoniczna
+15	70	Lista połączeń
+15	71	Pamięć telefonu
+15	72	Wybierz numer
+15	73	Wybierz numer
+15	74	Połączenia przych.
+15	75	Wychodzące
+15	76	Nieodebrane
+15	77	Wybierz
+15	78	Zmień numer
+15	79	Dom
+15	80	Książka adresowa
+15	81	Poprzednie cele
+15	83	OK
+15	85	WSTECZ / POPRAWKA
+15	87	Numer zastrzeż.
+15	89	Aby wyjść, przytrzymaj przycisk TALK
+15	90	Aby powtórzyć, naciśnij przycisk BACK
+15	91	Aby kontynuować, naciśnij TALK
+15	92	Pokaż polecenia rozpoznawania mowy
+15	93	Zmień tryb rozpoznawania mowy
+15	94	Naciśnij przycisk TALK, aby uruchomić rozpoznawanie mowy
+15	95	Powiedz cały numer lub grupy cyfr. Powiedz 0 - 9, krzyżyk (#), gwiazdkę (*) lub plus (+)
+15	96	Kontynuuj albo powiedz "Dial" lub "Change number"
+15	97	Powiedz "Dial"/"Back"
+15	98	Powiedz "Dial"/"Change number"
+15	103	Powiedz cały numer lub grupy cyfr. Powiedz 0 - 9, krzyżyk (#), gwiazdkę (*) lub plus (+)
+15	104	Powiedz cały numer lub grupy cyfr. Powiedz 0 - 9, krzyżyk (#), gwiazdkę (*) lub plus (+)
+15	105	Powiedz zapisaną nazwę
+15	106	Powiedz Yes/No
+15	108	Ładowanie rozpoznawania mowy. Proszę czekać...
+15	109	Rozpoznawanie mowy przerwane
+15	110	Brak podłączonego telefonu
+15	111	Książka telefoniczna jest pusta
+15	112	Pamięć telefonu nie została przeniesiona
+15	113	Brak połączeń przychodzących
+15	114	Brak połączeń wychodzących
+15	115	Brak nieodebranych
+15	116	Nie zapisano pozycji domu
+15	117	Książka adresowa nie jest ustawiona
+15	118	Brak poprzednich celów
+15	119	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	120	Pauza trwała zbyt długo. Rozpoznawanie mowy przerwane
+15	121	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	122	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	123	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	124	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	125	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	126	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	127	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	128	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	129	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	130	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	131	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	132	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	133	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	134	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	135	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	136	Aby wznowić po pauzie, naciśnij ponownie przycisk TALK
+15	137	Ładowanie pamięci telefonu. Proszę czekać...
+15	138	Telefon nie jest podłączony
+15	139	Błędna operacja
+15	140	Funkcja wyłączona podczas transmisji danych
+15	142	Na
+15	143	Na
+15	144	Za
+15	145	i
+15	146	Kierunek
+15	147	kier.
+15	148	Od
+15	149	do
