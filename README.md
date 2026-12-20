@@ -13,6 +13,11 @@ Three things you can do with this repository today:
 | [2. Your own theme](#2-your-own-theme) | New menu skin, boot animation, map icons, car mark (a ready green "terminal" theme is included) | emulator |
 | [3. Polish instead of Italian](#3-polish-instead-of-italian) | Polish menus, country names and guidance voice in the Italian language slot | emulator |
 
+![The green grid theme: main MENU of the unit in leaf-hu-emulator](docs/img/readme/green-grid-menu.png)
+
+*The ready-made green grid theme (`skins/green-grid/`), the unit's main MENU
+as drawn by the emulator.*
+
 "Emulator" means a full boot of the patched card in
 [leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator) with a real
 unit's flash: the screens and the voice were checked there, not yet in a car.
@@ -194,6 +199,13 @@ of the language list (it now reads "Polski") gives:
 - guidance voice under that setting: **English** (the unit's own English
   recordings moved into the Italian slot) or **Polish** (generated with the
   Piper `pl_PL` voice from `skins/polish-ui/voice-pl.tsv`).
+
+![Polish Settings screen in the green grid theme](docs/img/readme/polish-settings.png)
+
+![Polish route screen and guidance on the Poland OSM card](docs/img/readme/polish-route-gdansk.png)
+
+*Polish menus with the green theme in the emulator; the route screen uses
+the Poland OSM card from the osm2clarion fork.*
 
 Left as they were: diagnostics, texts the Italian block shares with Spanish
 or Dutch, TMC traffic messages. Voice recognition still expects English
