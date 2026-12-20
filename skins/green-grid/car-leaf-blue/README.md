@@ -8,5 +8,5 @@ body 80,165,220, roof 58,135,190, dark blue edge and glass, the same 176 ROM pic
 python3 tools/rom_png.py CARD.img replace skins/green-grid/car-leaf-blue --write
 ```
 
-Made with `LEAF_COLOUR=blue python3 skins/green-grid/car-leaf/src/gen2.py CARD OUTDIR`
+Made with `python3 skins/green-grid/car-leaf/src/gen2.py CARD OUTDIR --paint blue`
 on a card whose arrows are still the factory ones. Same drawing and licence as `../car-leaf`.

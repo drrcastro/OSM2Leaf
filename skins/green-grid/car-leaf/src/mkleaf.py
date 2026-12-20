@@ -3,11 +3,52 @@ import math, io, sys
 from PIL import Image, ImageDraw
 SS=8
 import os
-# LEAF_COLOUR=blue: the owner's light blue Leaf (Ocean Blue); default the green of the green-grid skin
-if os.environ.get('LEAF_COLOUR') == 'blue':
-    BODY=(80,165,220,255); EDGE=(12,44,72,255); GLASS=(14,30,46,255); ROOF=(58,135,190,255); SIDE=(10,32,56,255)
-else:
-    BODY=(60,255,120,255); EDGE=(8,60,26,255); GLASS=(10,40,24,255); ROOF=(40,200,95,255); SIDE=(6,40,18,255)
+# Paint of the car: LEAF_COLOUR = a name of PAINTS or #RRGGBB (gen2.py --paint sets it).
+# The default is the green of the green-grid skin. Body colours are near the 2011-2012 ZE0
+# paints as they look on a map, not factory paint codes.
+PAINTS = {
+    'green': (60, 255, 120),            # the green-grid skin
+    'blue': (80, 165, 220),             # Blue Ocean, the owner's car
+    'blue-ocean': (80, 165, 220),
+    'glacier-white': (236, 238, 240),
+    'pearl-white': (244, 242, 234),
+    'brilliant-silver': (186, 192, 198),
+    'super-black': (34, 36, 40),
+    'red-alert': (200, 30, 36),
+    'cayenne-red': (150, 24, 30),
+    'metallic-slate': (96, 104, 112),
+    'coulis-red': (176, 20, 40),
+}
+
+
+def paint_rgb(name):
+    """(r, g, b) of a PAINTS name or a #RRGGBB code."""
+    n = name.strip().lower().replace(' ', '-').replace('_', '-')
+    if n in PAINTS:
+        return PAINTS[n]
+    h = n.lstrip('#')
+    if len(h) == 6 and all(c in '0123456789abcdef' for c in h):
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    raise ValueError('unknown paint %r: one of %s, or #RRGGBB' % (name, ', '.join(sorted(PAINTS))))
+
+
+def scheme(rgb):
+    """Body, edge, glass, roof and 3D side colours from the body colour. A dark car gets a
+    light edge, so it still stands out on the map."""
+    r, g, b = rgb
+    light = (0.299 * r + 0.587 * g + 0.114 * b) > 70
+    mul = lambda f: tuple(max(0, min(255, round(v * f))) for v in rgb) + (255,)
+    if rgb == PAINTS['green']:          # the green-grid set exactly as drawn first
+        return (60, 255, 120, 255), (8, 60, 26, 255), (10, 40, 24, 255), (40, 200, 95, 255), (6, 40, 18, 255)
+    if rgb == PAINTS['blue']:           # ../car-leaf-blue as drawn first
+        return (80, 165, 220, 255), (12, 44, 72, 255), (14, 30, 46, 255), (58, 135, 190, 255), (10, 32, 56, 255)
+    edge = mul(0.18) if light else (200, 204, 210, 255)
+    glass = mul(0.15) if light else (90, 110, 130, 255)
+    side = mul(0.13) if light else (12, 12, 14, 255)
+    return rgb + (255,), edge, glass, mul(0.8) if light else mul(1.6), side
+
+
+BODY, EDGE, GLASS, ROOF, SIDE = scheme(paint_rgb(os.environ.get('LEAF_COLOUR') or 'green'))
 LAMP=(255,243,160,255); TAIL=(255,60,60,255)
 
 def rrect(d, box, r, **kw): d.rounded_rectangle(box, r, **kw)

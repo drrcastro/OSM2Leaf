@@ -17,10 +17,24 @@ the 3D view squashed to 0.58 with a dark side) and is packed with colour steps o
 32/48/64 so it fits the room of the arrow it replaces (both ROM copies and SUM4 are
 rewritten, no address moves).
 
-`src/gen2.py CARD OUTDIR` makes them again (needs Pillow; `LEAF_COLOUR=blue` gives the
-light blue set of `../car-leaf-blue`); run it on a card whose car
+`src/gen2.py CARD OUTDIR` makes them again (needs Pillow); run it on a card whose car
 arrows are still the factory ones (or the green ones of `rom_png.py green`): the room of
 a picture is measured from what is there.
 
 Only checked as pictures and by a boot of the patched card in leaf-hu-emulator: the
 emulator does not draw the car mark on the map screens.
+
+## Your car's paint
+
+`src/gen2.py` draws the mark in any colour and can put it straight onto the card:
+
+```bash
+python3 skins/green-grid/car-leaf/src/gen2.py CARD.img /tmp/car --paint glacier-white --write
+python3 skins/green-grid/car-leaf/src/gen2.py CARD.img /tmp/car --paint '#ff8800' --write
+```
+
+Names (`mkleaf.PAINTS`, close to the 2011-2012 ZE0 paints as they look on a map):
+`blue-ocean` (= `blue`, the set in `../car-leaf-blue`), `glacier-white`, `pearl-white`,
+`brilliant-silver`, `metallic-slate`, `super-black`, `red-alert`, `cayenne-red`,
+`coulis-red`, and `green` (this folder, the default); or any `#RRGGBB`. Roof, edge, glass
+and the 3D side follow the body colour; a dark car gets a light edge so it shows on the map.
