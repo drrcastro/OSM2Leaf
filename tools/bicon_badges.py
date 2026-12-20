@@ -145,6 +145,23 @@ def selftest():
         except ValueError:
             continue
         raise AssertionError("accepted %r" % list(bad))
+    # --list rows read relative to the list, command-line slots relative to the current folder
+    import tempfile
+    here = os.getcwd()
+    with tempfile.TemporaryDirectory() as t:
+        os.makedirs(os.path.join(t, "lst")); os.makedirs(os.path.join(t, "cwd"))
+        open(os.path.join(t, "lst", "a.png"), "wb").write(small)
+        open(os.path.join(t, "cwd", "b.png"), "wb").write(_png(16, 16))
+        open(os.path.join(t, "lst", "l.txt"), "w").write("1 a.png\n")
+        open(os.path.join(t, "in.dat"), "wb").write(data)
+        try:
+            os.chdir(os.path.join(t, "cwd"))
+            main(["write", os.path.join(t, "in.dat"), os.path.join(t, "out.dat"), "2=b.png",
+                  "--list", os.path.join(t, "lst", "l.txt")])
+        finally:
+            os.chdir(here)
+        got = open(os.path.join(t, "out.dat"), "rb").read()
+        assert header(got, 1)[:2] == (20, 12) and header(got, 2)[:2] == (16, 16)
     print("bicon_badges selftest OK")
     return 0
 
@@ -172,16 +189,15 @@ def main(argv=None):
         return 0
     if not a.out:
         ap.error("write needs OUT")
-    specs = list(a.slots)
-    base = "."
+    specs = [(s, ".") for s in a.slots]       # a slot named on the command line: relative to here
     if a.list:
-        base = os.path.dirname(os.path.abspath(a.list))
+        base = os.path.dirname(os.path.abspath(a.list))   # a row of the list: relative to the list
         for line in open(a.list, encoding="utf-8"):
             f = line.split("#")[0].split()
             if f:
-                specs.append("%s=%s" % (f[0], f[1]) + ("@" + f[2] if len(f) > 2 else ""))
+                specs.append(("%s=%s" % (f[0], f[1]) + ("@" + f[2] if len(f) > 2 else ""), base))
     slots = {}
-    for s in specs:
+    for s, base in specs:
         i, _, rest = s.partition("=")
         path, _, code = rest.partition("@")
         blob = factory_png(data, int(path[5:])) if path.startswith("slot:") else \

@@ -2,7 +2,13 @@
 import math, io, sys
 from PIL import Image, ImageDraw
 SS=8
-BODY=(60,255,120,255); EDGE=(8,60,26,255); GLASS=(10,40,24,255); ROOF=(40,200,95,255); LAMP=(255,243,160,255); TAIL=(255,60,60,255)
+import os
+# LEAF_COLOUR=blue: the owner's light blue Leaf (Ocean Blue); default the green of the green-grid skin
+if os.environ.get('LEAF_COLOUR') == 'blue':
+    BODY=(80,165,220,255); EDGE=(12,44,72,255); GLASS=(14,30,46,255); ROOF=(58,135,190,255); SIDE=(10,32,56,255)
+else:
+    BODY=(60,255,120,255); EDGE=(8,60,26,255); GLASS=(10,40,24,255); ROOF=(40,200,95,255); SIDE=(6,40,18,255)
+LAMP=(255,243,160,255); TAIL=(255,60,60,255)
 
 def rrect(d, box, r, **kw): d.rounded_rectangle(box, r, **kw)
 

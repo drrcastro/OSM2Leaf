@@ -17,7 +17,8 @@ the 3D view squashed to 0.58 with a dark side) and is packed with colour steps o
 32/48/64 so it fits the room of the arrow it replaces (both ROM copies and SUM4 are
 rewritten, no address moves).
 
-`src/gen2.py CARD OUTDIR` makes them again (needs Pillow); run it on a card whose car
+`src/gen2.py CARD OUTDIR` makes them again (needs Pillow; `LEAF_COLOUR=blue` gives the
+light blue set of `../car-leaf-blue`); run it on a card whose car
 arrows are still the factory ones (or the green ones of `rom_png.py green`): the room of
 a picture is measured from what is there.
 

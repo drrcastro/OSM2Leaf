@@ -17,7 +17,7 @@ def quant(im, dark=False, q=32):
 def shadow(car):
     """Car with a dark side under it, for the 3D view."""
     sh=Image.new('RGBA',car.size,(0,0,0,0)); a=car.split()[3]
-    sh.paste((6,40,18,255),(0,0),a)
+    sh.paste(mkleaf.SIDE,(0,0),a)
     out=Image.new('RGBA',(car.width,car.height+3*SS),(0,0,0,0)); out.alpha_composite(sh,(0,3*SS)); out.alpha_composite(car,(0,0)); return out
 def view3d(g, L=38, W=19, back=21):
     s=0.58; Wd,Hd=95,round(56/s)
