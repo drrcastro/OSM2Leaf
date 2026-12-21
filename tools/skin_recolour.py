@@ -275,6 +275,27 @@ def rgb565_from_png(blob):
     return zlib.compress(out.tobytes(), 6)
 
 
+def png_rgba(blob):
+    """The same picture as an 8-bit RGBA PNG with every pixel opaque.
+
+    Every PNG of the factory skin is RGBA (3 of 3,004 are paletted).  The
+    firmware draws an RGB PNG (colour type 2) as if it had an alpha channel
+    it never fills: the emulator, whose RAM starts at zero, shows such an
+    image as transparent black, and the head unit shows random coloured dots
+    and pieces of earlier screens through it (the title bar and the bottom
+    bar of the green skin, 2026-12-21)."""
+    w, h, px = png_pixels(blob)
+    rows = [bytearray(b"".join(px[i:i + 3] + b"\xff" for i in range(y * w * 3, (y + 1) * w * 3, 3)))
+            for y in range(h)]
+    z = zlib.compress(_filter([1] * h, rows, 4), 9)
+    return (PNG_SIG + png_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + png_chunk(b"IDAT", z) + png_chunk(b"IEND", b""))
+
+
+def png_colour_type(blob):
+    return blob[25] if blob[:8] == PNG_SIG and len(blob) > 25 else None
+
+
 def replacements(folder):
     """{image number: PNG bytes} from files named NNNN.png (NNNN = the number `--list` prints)."""
     repl = {}
@@ -328,7 +349,7 @@ def recolour(d, perm, repl=None):
     s2, s3, s4 = secs["sec2"], secs["sec3"], secs["sec4"]
     recs = image_records(d, s2)
     out, moved = bytearray(), {}
-    st = {"png": 0, "rgb565": 0, "kept": 0, "replaced": 0}
+    st = {"png": 0, "rgb565": 0, "kept": 0, "replaced": 0, "made_rgba": 0}
     o, num = s3 + 8, -1
     while o + 4 <= s4:
         ln = skn_info.u32(d, o)
@@ -347,6 +368,9 @@ def recolour(d, perm, repl=None):
                                  % ((num,) + size + (fmt,) + tuple(png_size(new))))
             if fmt == FMT_RGB565:
                 new = rgb565_from_png(new)
+            elif png_colour_type(new) == 2:
+                new = png_rgba(new)            # the firmware needs the alpha channel
+                st["made_rgba"] += 1
             st["replaced"] += 1
         elif perm is None:
             new = blob
@@ -507,6 +531,16 @@ def selftest():
     check("replaced PNG goes in as given", got[0] == new_png and st2["replaced"] == 2)
     check("replaced RGB565 is made from the PNG", struct.unpack("<4H", zlib.decompress(got[1])) == (0xF800, 0x07E0, 0xF81F, 0))
     check("without a permutation the rest is untouched", got[2] == raw7 and len(rep) == len(d))
+    rgb_png = (PNG_SIG + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 5, 3, 8, 2, 0, 0, 0))
+               + png_chunk(b"IDAT", zlib.compress(b"".join(b"\0" + bytes((1, 2, 3)) * 5 for _ in range(3)), 9))
+               + png_chunk(b"IEND", b""))
+    rep3, st3 = recolour(d, None, {0: rgb_png})
+    o3 = sorted(image_records(rep3, secs["sec2"]))[0]
+    got3 = rep3[o3 + 4:o3 + 4 + skn_info.u32(rep3, o3)]
+    _, rows3 = _unfilter(zlib.decompress(b"".join(c for t, c in png_chunks(got3) if t == b"IDAT")), 5, 3, 4)
+    check("an RGB replacement PNG goes in as opaque RGBA", png_colour_type(got3) == 6 and st3["made_rgba"] == 1
+          and all(bytes(r) == bytes((1, 2, 3, 255)) * 5 for r in rows3))
+    check("an RGBA replacement PNG is not touched", st2["made_rgba"] == 0)
     for label, bad_repl in (("a new image of another size is refused", {0: two}), ("a number past the last image is refused", {9: new_png})):
         try:
             recolour(d, None, bad_repl)
@@ -557,6 +591,8 @@ def main(argv=None):
     chk = skn_info.skn_parse(new)["assets"]
     print("recoloured: %d PNG, %d RGB565, %d kept, %d replaced; section 3 uses %d of %d bytes" %
           (st["png"], st["rgb565"], st["kept"], st["replaced"], st["bytes"], st["room"]))
+    if st["made_rgba"]:
+        print("made RGBA: %d replacement PNG had no alpha channel (the firmware needs one)" % st["made_rgba"])
     print("check: %d assets, %d complete PNG, %d zlib streams" % (chk["count"], chk["png_complete"], chk["zlib_ok"]))
     if a.write:
         write_back(a.image, new, chain, data_off, clus)

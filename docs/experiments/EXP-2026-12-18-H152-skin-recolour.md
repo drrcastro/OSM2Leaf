@@ -235,3 +235,25 @@ three-slice family. Not tested in a car.
   48 images) now has a pale yellow fill `#fff3a0` with the `#e6c200` frame.
 - Emulator run ct4: `WIELKA BRYTANIA` selected in the country list reads
   clearly. File count unchanged (411).
+
+### Addendum 6 (2026-12-21): noise in the title bar and the bottom bar (car)
+
+- Car test of `leaf-green-poland.img` (owner, US 2011 unit): the green skin
+  and the boot animation work, but the title bar shows random coloured dots
+  with faint copies of earlier text (clock, BACK) through them, and on some
+  screens (CARWINGS > Security Settings) the bottom bar shows a strip of
+  garbage.
+- Cause: the three header and footer strips 0725 (800 x 75), 0726
+  (800 x 52) and 0790 (800 x 58) were the only replacement PNGs saved as
+  RGB (colour type 2). Every factory PNG is RGBA (3,001) or paletted (3);
+  the three factory strips are RGBA with alpha 255 everywhere. The firmware
+  draws an RGB PNG as if it had an alpha channel that it never fills, so
+  the strip blends with whatever the buffer held: zero in the emulator
+  (rows 0–54 of the emulator MENU screenshots grid4/grid7 are pure black
+  `(0,0,0)`, while the strip is `(0,4..8,0)`; with the recoloured factory
+  strip the same rows show its gradient), random memory and earlier screens
+  on the unit.
+- Fix: the three files are RGBA now (alpha 255), and `skin_recolour.py
+  --replace` turns any RGB replacement PNG into an opaque RGBA one
+  (`png_rgba`, self-test "an RGB replacement PNG goes in as opaque RGBA").
+  A skin built from skins/green-grid now has 0 PNG without alpha.

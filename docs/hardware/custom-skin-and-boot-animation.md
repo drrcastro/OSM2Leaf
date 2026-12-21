@@ -52,7 +52,12 @@ b) swaps channels.
    middle that is stretched, right), one triple per state (normal, pressed,
    selected, disabled).
 3. Draw `NNNN.png` files of exactly the listed width and height (8-bit RGB or
-   RGBA, not interlaced) into a folder; transparency is kept.
+   RGBA, not interlaced) into a folder; transparency is kept. A format `0x20`
+   picture must go onto the card as RGBA: the firmware reads an RGB PNG as if
+   it had an alpha channel and never fills it, so the head unit shows random
+   coloured dots and pieces of earlier screens through it (the emulator shows
+   it black). The tool turns an RGB PNG into an opaque RGBA one by itself
+   (`made RGBA: N ...`).
 4. Put them in: `python3 tools/skin_recolour.py CARD.img --from-skn
    factory.skn --perm rgb --replace MYFOLDER --write`. A picture of the wrong
    size, or a number that does not exist, stops the tool before anything is
