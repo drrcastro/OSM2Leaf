@@ -3,7 +3,10 @@
 `pl-in-it-slot.tsv`: our own Polish texts for the menus of the EU 2011-2012
 player skin, written over the Italian language block. Rows are
 `chunk<TAB>string<TAB>text`, `string` counted inside the language block,
-`⏎` = newline. Texts may be longer than the Italian ones (EXP H160: the frame
+`⏎` = newline. An optional fourth column writes the text into more language
+blocks (`all`, or `en,fr,...`): the row `10 115 Polski all` puts "Polski" in
+place of "Italiano" in the language list of every block, so the list reads
+"Polski" also while the unit is in English. Texts may be longer than the Italian ones (EXP H160: the frame
 needs its NUL, then any length works); a label is kept at most as long as the
 longest factory language of the same string, so it fits its button.
 

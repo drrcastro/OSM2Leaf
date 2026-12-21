@@ -81,16 +81,29 @@ def parse(data: bytes, start: int = START) -> list[dict]:
     return chunks
 
 
-def read_tsv(lines) -> list[tuple[int, int, str]]:
+def read_tsv(lines) -> list[tuple]:
+    """Rows (chunk, string, text) or (chunk, string, text, slots).
+
+    An optional fourth column names more language blocks the text goes to:
+    `all`, or slot names joined by commas (`en,fr`).  The language menu's own
+    label is such a text: every language block lists the names of all
+    languages, so "Polski" has to replace "Italiano" in each of them."""
     rows = []
     for ln, line in enumerate(lines, 1):
         line = line.rstrip("\n")
         if not line or line.startswith("#"):
             continue
         parts = line.split("\t")
-        if len(parts) != 3:
-            raise ValueError("line %d: need chunk, string, text" % ln)
-        rows.append((int(parts[0]), int(parts[1]), parts[2].replace(NL, "\n")))
+        if len(parts) not in (3, 4):
+            raise ValueError("line %d: need chunk, string, text [, slots]" % ln)
+        row = (int(parts[0]), int(parts[1]), parts[2].replace(NL, "\n"))
+        if len(parts) == 4:
+            names = sorted(SLOTS) if parts[3] == "all" else parts[3].split(",")
+            bad = [n for n in names if n not in SLOTS]
+            if bad:
+                raise ValueError("line %d: no language block %s" % (ln, ", ".join(bad)))
+            row += (tuple(SLOTS[n] for n in names),)
+        rows.append(row)
     return rows
 
 
@@ -121,11 +134,12 @@ def apply(data: bytes, rows, start: int = START, slot: int = SLOTS["it"]):
     if not chunks:
         raise ValueError("no string chunks at 0x%x" % start)
     refused = []
-    for c, i, text in rows:
+    for c, i, text, *more in rows:
         if c >= len(chunks) or i >= chunks[c]["per"]:
             refused.append("%d/%d: no such string" % (c, i))
             continue
-        chunks[c]["langs"][slot][i] = text
+        for s in {slot, *(more[0] if more else ())}:
+            chunks[c]["langs"][s][i] = text
     out, free = bytearray(data), []
     for k, c in enumerate(chunks):
         new = _chunk(c["head"], c["langs"])
@@ -165,6 +179,16 @@ def selftest() -> int:
     assert free == [4, 0], free          # 16 bytes given up, 12 taken
     assert out[out.index(tail + sec2) - 4 - ch2[1]["size"]:out.index(tail + sec2) - ch2[1]["size"]] == bytes(4)
     assert read_tsv(["0\t1\ta" + NL + "b"]) == [(0, 1, "a\nb")]
+    out_all, _, _ = apply(blob, read_tsv(["1\t0\tPL\tall"]), len(pre))
+    assert all(b == ["PL"] for b in parse(out_all, len(pre))[1]["langs"])     # every block
+    out_en, _, _ = apply(blob, read_tsv(["1\t0\tPL\ten"]), len(pre))
+    l_en = parse(out_en, len(pre))[1]["langs"]
+    assert l_en[SLOTS["en"]] == ["PL"] and l_en[SLOTS["it"]] == ["PL"] and l_en[SLOTS["de"]] == ["x%d" % SLOTS["de"]]
+    try:
+        read_tsv(["1\t0\tPL\tpl"])
+        raise AssertionError("unknown block not refused")
+    except ValueError as e:
+        assert "no language block" in str(e)
     try:
         apply(blob, [(0, 0, "x" * 400)], len(pre))
         raise AssertionError("overflow not refused")
