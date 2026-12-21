@@ -1,8 +1,0 @@
-{
-  "_comment": "M9.18: hand-written lev3456gen.py extract (no OSM data), three roads around Krotoszyn 51.70 N 17.45 E, the position datask_l3.py mounts at in M9.13/M9.18.",
-  "roads": [
-    {"class": 1, "ref": "T1", "nodes": [[17.10, 51.55], [17.30, 51.65], [17.45, 51.70], [17.70, 51.80]]},
-    {"class": 3, "ref": "T3", "nodes": [[17.40, 51.50], [17.44, 51.68], [17.50, 51.90]]},
-    {"class": 6, "nodes": [[17.42, 51.69], [17.46, 51.71], [17.48, 51.70]]}
-  ]
-}

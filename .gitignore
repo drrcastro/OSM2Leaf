@@ -29,13 +29,6 @@
 *.GID
 
 # ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# Vendored third-party tools / generated output
-# ---------------------------------------------------------------------------
-/tools/ze0-viewer/vendor/
-/tools/ze0-viewer/out/
-
-# ---------------------------------------------------------------------------
 # Build / tooling
 # ---------------------------------------------------------------------------
 __pycache__/
@@ -54,7 +47,9 @@ dist/
 .DS_Store
 
 # Head-unit flash dumps (LeafSDTools): SD PIN, serial, phone book, destinations.
-/MarekDumpSD/
+conf_*.txt
+nor_*.bin
+*.nor
 nand_*.bin
 nand_*.bin.backup
 sram_*.bin

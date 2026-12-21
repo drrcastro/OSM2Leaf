@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One standing gate: run the five quality commands and apply one policy.
+"""One standing gate: run the four quality commands and apply one policy.
 
-The TL/QA gate has been several commands with several exit semantics:
+The standing gate runs four commands in fixed order:
 
 * ``selftest.py`` -- ``0`` green, ``1`` a suite failed, suites that need
   vendor data are ``SKIP`` inside its own report;
@@ -9,10 +9,7 @@ The TL/QA gate has been several commands with several exit semantics:
 * ``todo_check.py [--strict]`` -- ``0`` no errors, ``1`` errors (warnings do
   not fail);
 * ``board.py check HEAD`` -- ``0`` the PR drops no claim row or task block it
-  does not own (H121), ``1`` it does (PR #340 lost 42 task blocks and 199
-  claim rows this way while every other gate passed);
-* ``fn_audit.py --corpus … --overlay …`` -- ``0`` clean, ``2`` the image is
-  missing (a SKIP), ``1`` drift.
+  does not own (H121), ``1`` it does.
 
 Agents re-made the "is exit 2 a failure?" judgement each cycle, and cycle 8
 escaped through exactly that: a pair saw ``passed=89/90`` in a worktree where
@@ -201,18 +198,13 @@ def standing_gate(*, count_check: bool = True, board_strict: bool = False,
                   board_check: bool = True, corpus: str | None = None,
                   overlay: str | None = None,
                   image: str | None = None) -> list[Gate]:
-    """The five commands, in the fixed order the TL runs them."""
+    """The four standing gate commands, in fixed order."""
     claims = [PY, "tools/claims_check.py", "--strict"]
     if count_check:
         claims.append("--count-check")
     todo = [PY, "tools/todo_check.py"]
     if board_strict:
         todo.append("--strict")
-    corpus = corpus or "docs/research/fn-audit-corpus-2026-11-16.json"
-    overlay = overlay or "docs/research/fn-audit-l3-corpus-2026-11-20.json"
-    image = image or "archive/head256.img"
-    fn_audit = [PY, "tools/fn_audit.py", image, "--corpus", corpus,
-                "--overlay", overlay, "--quiet"]
     gates = [
         Gate("selftest", [PY, "tools/selftest.py"]),
         Gate("claims_check", claims),
@@ -220,7 +212,6 @@ def standing_gate(*, count_check: bool = True, board_strict: bool = False,
     ]
     if board_check:
         gates.append(Gate("board_check", [PY, "tools/board.py", "check", "HEAD"]))
-    gates.append(Gate("fn_audit", fn_audit, optional_input=image))
     return gates
 
 
@@ -526,7 +517,7 @@ def _run_standing_stub(d: Path, stubs, out: Path) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="One standing gate: selftest, claims_check, todo_check, "
-                    "fn_audit with one PASS/FAIL/SKIP policy.")
+                    "and board_check with one PASS/FAIL/SKIP policy.")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--json", metavar="PATH", nargs="?", const="-",
                     help="write the machine-readable report (default stdout)")

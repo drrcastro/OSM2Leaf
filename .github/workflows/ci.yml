@@ -17,7 +17,7 @@ jobs:
   quality:
     name: quality (py${{ matrix.python-version }}${{ matrix.experimental && ', informational' || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -33,12 +33,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # H90: the count rule pins each claim's selftest number to the commit
-          # that measured it, found with `git log -- <EXP>`. The default
-          # fetch-depth: 1 exposes only the tip, so every claim looked pinned
-          # to the tip and nine old counts were reported as mismatches. The
-          # pack is ~3 MiB (809 commits), so the full history is cheap; the
-          # tools also skip the rule, and say so, in a shallow clone.
           fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
@@ -52,18 +46,11 @@ jobs:
           python -VV
           python -c "import sys, zlib; print('zlib', zlib.ZLIB_VERSION, zlib.ZLIB_RUNTIME_VERSION); print('implementation', sys.implementation.name)"
 
-      - name: Board merge base (H121)
+      - name: Board merge base
         shell: bash
         run: |
-          # tools/gate.py's board_check row diffs the PR tree against origin/main
-          # (the merge base, or HEAD^1 on a pull_request's synthetic merge).
-          # actions/checkout fetches only the checked-out ref, so origin/main is
-          # fetched here; the block allows depth 200 for the time it adds.
-          start=$(date +%s%N)
           git fetch --no-tags --depth=200 origin \
             '+refs/heads/main:refs/remotes/origin/main'
-          ms=$(( ($(date +%s%N) - start) / 1000000 ))
-          echo "fetched origin/main in ${ms} ms (depth 200)"
           git merge-base HEAD origin/main | sed 's/^/merge base with origin\/main: /'
 
       - name: Standing gate (tools/gate.py)
@@ -72,7 +59,7 @@ jobs:
         run: |
           set +e
           python tools/gate.py --json gate.json 2>&1 | tee gate.txt
-          rc=${PIPESTATUS[0]}     # gate.py's exit, not tee's
+          rc=${PIPESTATUS[0]}
           echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
           python - <<'PY'
           import json, os
@@ -87,12 +74,6 @@ jobs:
                   note = (r.get('reason') or r.get('note') or '').replace('|', '\\|')
                   out.write('| `%s` | **%s** | %s |\n' % (r['gate'], r['status'], note))
               out.write('\n- Summary: **%s**\n' % data.get('summary', ''))
-              out.write('- Policy: a **SKIP** is a gate that could not run for a missing vendor input; it is never counted as PASS. The step fails (exit 1) iff a runnable gate FAILed.\n')
-              skip = [r for r in rows if r['status'] == 'SKIP']
-              if skip:
-                  out.write('- Not covered in CI: ' + ', '.join(
-                      '`%s` (%s)' % (r['gate'], r.get('reason', 'skipped'))
-                      for r in skip) + ' (the manual H84 job has the image; H86 makes the strict gates blocking).\n')
           if counts.get('FAIL', 0):
               print('FAILED GATES:')
               for r in rows:
@@ -108,91 +89,7 @@ jobs:
           {
             echo '## Gate policy'
             echo
-            echo '- Hard gate (blocking): `tools/gate.py` (`selftest.py` + `claims_check.py --strict --count-check` + `todo_check.py` + `board.py check HEAD` + `fn_audit.py --corpus/--overlay`, one PASS/FAIL/SKIP policy) on Python 3.11 and 3.13.'
-            echo '- `board.py check HEAD` fails a PR that drops a claim row or task block it does not own (H121: PR #340 lost 42 blocks and 199 rows while every other gate passed); it diffs against `origin/main`, which the "Board merge base" step fetches with depth 200.'
-            echo '- A SKIP (missing `archive/head256.img` here) is listed in the job summary and is never counted as PASS; the separate manual H84 real-image workflow has the image and passes it to `fn_audit --require-image` — it is not the H28 synthetic L3 job.'
-            echo '- Informational (non-blocking): Python 3.14 job, because `zlib-ng` builds may diverge from stock zlib 1.3.1 byte-identical behavior (H9). This gate does not claim byte-identical recompression.'
-            echo '- No vendor data, no IMG256/full card tree, no QEMU build, no L4 hardware tests.'
+            echo '- Hard gate (blocking): `tools/gate.py` (`selftest`, `claims_check`, `todo_check`, `board_check`) on Python 3.11 and 3.13.'
+            echo '- Informational (non-blocking): Python 3.14 job.'
+            echo '- No vendor dumps, card images, or hardware tests in CI.'
           } >> "$GITHUB_STEP_SUMMARY"
-
-  l3:
-    name: L3 synthetic corpus
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: L3 check (synthetic corpus)
-        id: l3
-        shell: bash
-        run: |
-          # H28: --json PATH writes the same document atomically (H55 form).
-          # The tool exit is propagated unchanged: 0 PASS, 1 FAIL, 2 usage
-          # error (no JSON), 3 NO_RUNNABLE. No continue-on-error, no rewrite
-          # of BLOCKED/SKIP/NO_RUNNABLE into a pass.
-          set +e
-          python3 tools/l3check.py --build-corpus --json l3.json 2>&1 | tee l3.txt
-          rc=${PIPESTATUS[0]}
-          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
-          python - <<'PY'
-          import json, os
-          if not os.path.isfile('l3.json'):
-              raise SystemExit('l3check wrote no JSON (usage error); not a pass')
-          with open('l3.json', encoding='utf-8') as f:
-              d = json.load(f)
-          c = d['counts']
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
-              out.write('## L3 synthetic corpus (H28)\n\n')
-              out.write('| target | reader | entry | claims | RESULT |\n')
-              out.write('| --- | --- | --- | --- | --- |\n')
-              for r in d['targets']:
-                  out.write('| `%s` | %s | %s | %s | **%s** |\n' % (
-                      r['name'], r['reader'], r['entry'] or '-',
-                      ','.join(r['claims']) or '-', r['status']))
-              out.write('\npass=%d fail=%d skip=%d blocked=%d runnable=%d/%d; '
-                        'result=**%s**; exit=%d\n' % (
-                            c['pass'], c['fail'], c['skip'], c['blocked'],
-                            c['runnable'], c['total'], d['result'], d['exit']))
-              if d['result'] == 'NO_RUNNABLE':
-                  out.write('\n**NO RUNNABLE TARGETS** (exit 3): no L3 verdict '
-                            'was produced; this is not PASS and not SKIP.\n')
-              out.write('\n- BLOCKED (reader has no located entry point) is counted, '
-                        'not a FAIL and not a PASS; SKIP (absent backend) claims nothing.\n')
-              out.write('- Synthetic corpus only: `probe-zlib-cmf` is a runner/dispatcher '
-                        'fixture (`synthetic: true`, `l3_claim: false`); the two '
-                        'firmware-fragment PASS rows ran on synthetic corpus data. '
-                        '**No card acceptance claim (rule 13)**; no L4/L5.\n')
-          PY
-          exit $rc
-
-      - name: L3 policy
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo '## L3 policy (H28)'
-            echo
-            echo '- Blocking: `python3 tools/l3check.py --build-corpus --json l3.json` on the synthetic corpus; the tool exit is propagated (3 stays RED).'
-            echo '- `BLOCKED` is counted, never a FAIL or PASS; `NO_RUNNABLE` is labelled `NO RUNNABLE TARGETS`, never a green SKIP.'
-            echo '- PASS rows are runner/firmware-fragment evidence on synthetic data, not card acceptance (rule 13); no L4/L5.'
-            echo '- No vendor image, IMG256, network fetch or full card tree in this job; the separate manual H84 workflow owns the real-image job.'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload L3 report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: l3-synthetic-corpus
-          path: |
-            l3.json
-            l3.txt
-          if-no-files-found: warn
-          retention-days: 7

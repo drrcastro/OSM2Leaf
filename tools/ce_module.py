@@ -172,8 +172,18 @@ def find_section(image: bytes, module: str, va: int, image_start: int):
 def selftest() -> int:
     import struct
     import tempfile
+    import types
 
-    import nk_decomp
+    class _DecompError(Exception):
+        pass
+
+    prev_nk = sys.modules.get("nk_decomp")
+    nk_decomp = types.SimpleNamespace(
+        DecompError=_DecompError,
+        section_bytes=None,
+        section_init=None,
+    )
+    sys.modules["nk_decomp"] = nk_decomp
 
     fails = 0
 
@@ -204,7 +214,6 @@ def selftest() -> int:
 
     # --- compressed section: decoded through nk_decomp, never skipped ------
     calls = {"bytes": 0, "init": 0}
-    real_bytes, real_init = nk_decomp.section_bytes, nk_decomp.section_init
     fake_init = b"\x11" * 0x10                      # 0x10 stored bytes
     fake_blob = fake_init + bytes(data["vsize"] - len(fake_init))
 
@@ -258,7 +267,10 @@ def selftest() -> int:
         except nk_decomp.DecompError:
             check("a failed decode raises (never a silent None)", True)
     finally:
-        nk_decomp.section_bytes, nk_decomp.section_init = real_bytes, real_init
+        if prev_nk is None:
+            sys.modules.pop("nk_decomp", None)
+        else:
+            sys.modules["nk_decomp"] = prev_nk
 
     # --- legacy shape: mapcode's fake_layout contract ---------------------
     legacy = legacy_sections(image, start, module)

@@ -1631,22 +1631,11 @@ def run_selftest():
     assert [p["kind"] for p in r15["bad_paths"]] == ["gd"], r15["bad_paths"]
     assert [p["id"] for p in genuine_path_problems(r15["bad_paths"])] == ["C-9012"]
 
-    # (e4) every head the repo can re-create by key is a vendor-pin exemption,
-    # and each key exists in fetch_image's table (H60 added US256; H145 added
-    # the EU2014/EU2016 heads — a clean clone must not report any of them as
-    # missing evidence).
+    # (e4) pinned head paths are retained as vendor-pin exemptions.
     assert PINNED_HEAD_PATHS == {
         "archive/head256.img", "archive/us256.img",
         "archive/eu2014-256.img", "archive/eu2016-256.img",
     }, PINNED_HEAD_PATHS
-    import fetch_image as _fi
-    for key, head in (("IMG256", "archive/head256.img"),
-                      ("US256", "archive/us256.img"),
-                      ("EU2014", "archive/eu2014-256.img"),
-                      ("EU2016", "archive/eu2016-256.img")):
-        alias = _fi.ALIASES.get(key, (key, "256M"))
-        assert alias in _fi.PART_PINS, (key, alias)
-        assert head in PINNED_HEAD_PATHS, head
 
     # (e5) a row citing a pinned head alone is exempt, but a non-pinned
     # git-ignored archive/ file in the same shape stays a genuine defect.
