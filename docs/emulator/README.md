@@ -40,7 +40,8 @@ python3 scripts/clarion/qmp.py /tmp/hu.sock tap 268 390
   screen then asks whether to cancel the update. Answer Yes (`tap 268 390`);
   the launcher restarts into the normal boot.
 - An EU card on a US unit image needs the same card patches as on the car:
-  `card_mapcode.py`, `ze0_consent.py`, `audio_transplant.py`, and SRAM area 0
+  `card_mapcode.py`, `ze0_consent.py`, `audio_transplant.py`,
+  `rbds_eu_skin.py` (FM radio), and SRAM area 0
   of the flash image erased (`0x400000`-`0x45FFFF`).
 - MENU is host key `n`, MAP is `m` (QMP `send-key`). Screen coordinates are
   not flipped.

@@ -5,7 +5,7 @@ map card. The unit refuses the EU card twice, because the build name of
 the card's application image and the map code both differ from the unit's.
 The fix gives the EU card the unit's build name and map code. Three
 further steps make it usable in the car: a navigation state reset on the
-unit, an optional consent-screen skip, and an audio patch. To undo it, put
+unit, an optional consent-screen skip, and the audio and FM radio patches. To undo it, put
 the original card back.
 
 **Status: works in a car (L5), 2026-11-24.** Marek's unit is a US
@@ -18,12 +18,16 @@ QY7200ND with an EU 2011 card in Wrocław. Results:
 - The clock is correct, with the GPS time fix.
 - The consent screen is skipped.
 - The equalizer and the key beeps work.
-- **Not working yet:** FM radio is only partly working, and the service
-  menu does not open.
+- FM radio works (car test 3, 2026-12-21, M1.67): radio screen "FM",
+  frequency, presets, station name. Limits: only odd tenths tune, the
+  TUNE·SEEK buttons and the RDS menu entries do nothing, PTY stays empty,
+  AM is untested.
+- **Not working yet:** the service menu does not open.
 
 Records: EXP-2026-11-23-M1.57-eu-card-unit-data-wroclaw (car tests 1
 and 2), EXP-2026-11-22-M8.C1r-nk1-boot and EXP-2026-11-22-M8.C1q-navi-on-nk1
-(emulator), M8.C1p (consent), M1.58/M1.59 (audio), M6.26 (LeafSDTools
+(emulator), M8.C1p (consent), M1.58/M1.59 (audio), M1.67 (FM radio),
+M6.26 (LeafSDTools
 flash writes). One unit has been tested so far. Another US unit with
 another build of NK1 may need other values. Step 2 reads them from your
 own unit.
@@ -36,14 +40,18 @@ own unit.
 | 2 | PC | read the unit's map code and build name | `card_mapcode.py unit` |
 | 3 | PC | consent skip on the EU card (optional) | `ze0_consent.py` |
 | 4 | PC | US `Audio.exe` transplanted into the EU card | `audio_transplant.py` |
-| 5 | PC | map code and build name on the EU card | `card_mapcode.py set` |
-| 6 | unit | GPS time fix in NK1 (optional, fixes the clock) | LeafSDTools Companion + `Write NAND` → `ALL OS` |
-| 7 | unit | erase area 0 of `SRAM`, **after** step 6 | LeafSDTools `RESTORE SRAM` |
-| 8 | SD card | write the image and lock it with the unit's PIN | `dd`, LeafSDTools or the Pico locker |
-| 9 | car | start, then drive a few km with sky view | |
+| 5 | PC | FM radio: US radio control under the EU skin | `rbds_eu_skin.py` |
+| 6 | PC | map code and build name on the EU card | `card_mapcode.py set` |
+| 7 | unit | GPS time fix in NK1 (optional, fixes the clock) | LeafSDTools Companion + `Write NAND` → `ALL OS` |
+| 8 | unit | erase area 0 of `SRAM`, **after** step 7 | LeafSDTools `RESTORE SRAM` |
+| 9 | SD card | write the image and lock it with the unit's PIN | `dd`, LeafSDTools or the Pico locker |
+| 10 | car | start, then drive a few km with sky view | |
 
-Steps 3–5 change only the card image. Steps 6–7 write the unit's flash,
-and that cannot be undone without the backup from step 1.
+Steps 3–6 change only the card image. Steps 7–8 write the unit's flash,
+and that cannot be undone without the backup from step 1. If you also
+change the skin (theme, Polish menus), do it before step 5: the radio
+patch changes one string in the skin, and a skin written from a saved
+copy afterwards loses it (`rbds_eu_skin.py show` tells).
 
 ## Why it works
 
@@ -75,8 +83,8 @@ A second check compares the map-DB window (NK1 `+0x70`/`+0x72`) with the
 card. It is 16–16 on both, so it passes.
 
 The unit's area (PROD `+0x20`, `10 20 02 12` = USA) is not part of either
-check. It stays USA. In the car the map scale is in miles, and FM radio
-is only partly working (M1.58). Languages were not checked.
+check. It stays USA. In the car the map scale is in miles, and the FM
+tuner keeps the US raster (odd tenths, M1.67). Languages were not checked.
 
 ## What you need
 
@@ -84,10 +92,10 @@ is only partly working (M1.58). Languages were not checked.
   card or taken from a backup. Work on a copy and keep the original.
 - Python 3 and this repository.
 - An SD card with [LeafSDTools](https://github.com/developerfromjokela/leafsdtools)
-  for the unit's flash (steps 1, 6, 7). Optionally
+  for the unit's flash (steps 1, 7, 8). Optionally
   [LeafSDTools Companion](https://github.com/developerfromjokela/leafsdtools_companion)
   for the GPS time fix.
-- For the audio transplant only: the first 100 MiB of the US 2011 card
+- For the audio and radio steps: the first 100 MiB of the US 2011 card
   (`curl -r 0-104857599`, see `tools/fetch_image.py`).
 - The unit's SD PIN and a way to lock the card with it:
   [sd-blocker-pico.md](sd-blocker-pico.md) or LeafSDTools. **Without the
@@ -137,15 +145,14 @@ is only partly working (M1.58). Languages were not checked.
    An untested alternative is the 4-byte `audio_tnr_patch.py patch
    eu_card.img --in-place` (EU `Audio.exe` pointed at `TNR4:`).
 
-   Run this after step 3 and before step 5. With the transplant alone the
-   EU radio screen has no control to talk to (M1.60); the next patch
-   fixes that.
+   Run this after step 3. With the transplant alone the EU radio screen
+   has no control to talk to (M1.60); step 5 fixes that.
 
-   **FM radio (2026-12-21, M1.67): transplant + `rbds_eu_skin.py`.** A USA
-   unit's microcontroller reports FM as the US RBDS tuner (bus address
-   `0x67`), so the EU radio chain never gets data (car test 2: FM·AM opens
-   nothing, Status shows only "kHz"). Keep the transplant above and put the
-   US radio control under the EU skin, on the whole card image, in place:
+5. **FM radio.** A USA unit's microcontroller reports FM as the US RBDS
+   tuner (bus address `0x67`), so the EU radio chain never gets data
+   (car test 2: FM·AM opens nothing, Status shows only "kHz"). This step
+   puts the US radio control under the EU skin, on the whole card image,
+   in place (M1.67):
 
    ```bash
    python3 tools/rbds_eu_skin.py plan  eu_card.img us_card_head.img   # no writes
@@ -153,19 +160,29 @@ is only partly working (M1.58). Languages were not checked.
    python3 tools/rbds_eu_skin.py show  eu_card.img                    # patched
    ```
 
-   It needs a clean `RDSCC.dll`, so do **not** run `audio_rds_launch.py` or
-   `rdscc_as_rbds.py` (the M1.65/M1.66 attempt for the RDS address) on this
-   card. Run it after the skin tools (it changes one CLSID string in the
-   skin in place). In the emulator FM·AM opens the EU radio screen titled
-   "FM", the frequency follows the tuner (USA frames, e.g. 98.7 MHz),
-   presets 1–6 recall, Menu and Info open, and the skin logs no
-   `80020003`. Open for the car: station name, AM, map pop-up text; the
-   bezel TUNE/SEEK is expected **not** to tune (the EU skin does not call
-   the radio control for an RBDS source, EXP M1.67 O14). A card built with
-   the first version of the tool (before 2026-12-21 evening) multiplied
-   the frequency by 10: rebuild it. Do not use this card in a Euro unit.
+   Run it after step 4 and after any skin tool (it changes one CLSID
+   string in the skin in place). It needs a clean `RDSCC.dll`, so do
+   **not** run `audio_rds_launch.py` or `rdscc_as_rbds.py` (the M1.65/M1.66
+   attempt for the RDS address) on this card. Do not use the card in a
+   Euro unit.
 
-5. **Map code and build name.** Check the plan first, then patch:
+   **In the car (2026-12-21, car test 3):** FM·AM opens the EU radio screen
+   titled "FM", the frequency and the presets show in MHz, music plays, and
+   the station name (RDS PS, e.g. "VOX FM") shows. Limits:
+
+   - Only odd tenths tune (101.5, 101.9). That is the USA microcontroller's
+     200 kHz raster; the card cannot change it.
+   - The bezel TUNE·SEEK·CH buttons do not tune: the EU skin does not call
+     the radio control for an RBDS source (EXP M1.67 O14).
+   - The RDS menu entries (PTY list, AF, REG, TA) do nothing, and nothing
+     hangs. They are EU RDS commands the US control lacks, and they are
+     left as errors on purpose (a faked command left a dialog open).
+   - PTY (category) stays empty. AM and the map pop-up are untested.
+
+   A card built with the first version of the tool (before 2026-12-21
+   evening) multiplied the frequency by 10: rebuild it.
+
+6. **Map code and build name.** Check the plan first, then patch:
 
    ```bash
    python3 tools/card_mapcode.py set --image eu_card.img \
@@ -183,35 +200,35 @@ is only partly working (M1.58). Languages were not checked.
    set the values by hand. `--map-code-only` skips the name, and that card
    stops at `NK Version Error`.
 
-6. **GPS time fix** (optional; without it the clock is 1024 weeks off). In
+7. **GPS time fix** (optional; without it the clock is 1024 weeks off). In
    LeafSDTools Companion, run "Fix GPS Time Rollover" on `nand_….bin`
    ([details](../research/leafsdtools-companion-patches.md)). Put the
    patched file back on the LeafSDTools card under the same name, then run
    `Write NAND` → `ALL OS`. **`ALL OS` also writes `SRAM` and `VFlash`
-   from that file** (blocks 8–`0x86`, M6.26), so step 7 must come after
+   from that file** (blocks 8–`0x86`, M6.26), so step 8 must come after
    it. Never use `ALL+EEPROM`, which rewrites the boot loader and `PROD`.
    Nothing is read back after the write, so keep the backup from step 1.
 
-7. **Erase area 0 of `SRAM`**, after step 6. Without this the EU card
+8. **Erase area 0 of `SRAM`**, after step 7. Without this the EU card
    crashed `Navi.exe` or did not draw the map in the emulator. See
    [Reset area 0](#reset-area-0-of-the-units-sram) below. In short: take
    `sram_….bin` from `DUMP TO SD`, set its first `0x60000` bytes to `FF`,
    and run `RESTORE SRAM`.
 
-8. **Write the card and lock it:**
+9. **Write the card and lock it:**
    `dd if=eu_card.img of=/dev/sdX bs=4M conv=fsync`. Then lock the card
    with the unit's PIN.
 
-9. **In the car.** The EU map starts in London. Drive a few kilometres
+10. **In the car.** The EU map starts in London. Drive a few kilometres
    above 10 km/h with sky view, and the car moves to its real position.
    This is a one-time catch-up after the card change.
 
 To undo: put the original US card back. For the unit, `RESTORE SRAM` with
 the backup restores area 0; the US card also rewrites it on its own. To
-undo step 6, write the original `nand_….bin` with `ALL OS`, then restore
+undo step 7, write the original `nand_….bin` with `ALL OS`, then restore
 `SRAM`. To turn the patched image back into the EU original, use the
 original copy. `card_mapcode.py set --code QSD-302-100 --nk-name
-X210ECNI.158` reverses only step 5.
+X210ECNI.158` reverses only step 6.
 
 ## Removing the consent screen (optional)
 
@@ -279,7 +296,7 @@ upstream):
    (`393216` = `0x60000`.)
 3. In LeafSDTools: `SRAM` → `RESTORE SRAM`, and wait for
    `Wrote 1048576 bytes`.
-4. Switch off, put in the patched EU card (step 8 above), and switch on.
+4. Switch off, put in the patched EU card (step 9 above), and switch on.
    Expect the navigation's start-up as after a reset. Settings stored in area
    0 return to their defaults. Which settings those are is not known.
 

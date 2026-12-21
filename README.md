@@ -55,30 +55,34 @@ unit's flash: the screens and the voice were checked there, not yet in a car.
   goes back in. Nothing here is warranted to work in your car.
 
 **Order when you combine them:** do feature 1 first (its steps were tested in
-that order), then 2 and 3 on the same image. When 2 and 3 both change the
+that order), then 2 and 3 on the same image, and the radio step of feature 1
+(`rbds_eu_skin.py`) last, after every skin write. When 2 and 3 both change the
 skin, write it once (see [Theme and Polish together](#theme-and-polish-together)).
 
 ## 1. EU maps on a US Leaf
 
 **What it does.** A US unit refuses an EU 2011 card twice: the card's
 application build name and its map code differ from the unit's. The tools
-give the EU card your unit's values, skip the consent screen, and transplant
-the US audio program so the equalizer works. After a one-time `SRAM` reset
+give the EU card your unit's values, skip the consent screen, transplant
+the US audio program so the equalizer works, and put the US radio control
+under the EU radio screen so FM plays. After a one-time `SRAM` reset
 the EU map runs; after a few kilometres of driving the car shows its real
 position in Europe.
 
 **Status.** Works in a car (Marek's US QY7200ND, EU 2011 card, Wrocław,
 2026-11-24): map, routes, position after a short drive, clock, equalizer,
-key beeps, Bluetooth. **Not working yet:** FM radio only partly works (the
-US unit runs the US tuner driver; see
-[M1.60](docs/experiments/EXP-2026-11-24-M1.60-radio-ui-tuner-path.md)), and
-the service menu does not open. One unit has been tested; the guide reads
+key beeps, Bluetooth. FM radio works since 2026-12-21 (car test 3,
+[M1.67](docs/experiments/EXP-2026-12-21-M1.67-rbds-under-eu-skin.md)):
+radio screen "FM", frequency, presets, station name (RDS PS). **Limits:**
+only odd tenths tune (the US tuner raster, fixed in the unit), the TUNE·SEEK
+buttons and the RDS menu entries (PTY, AF, REG, TA) do nothing, PTY stays
+empty, AM is untested. The service menu does not open. One unit has been tested; the guide reads
 the values from your own unit, so another NK1 build should work the same way.
 
 **You need:** the EU 2011 card image (or a card built from it, such as the
 Poland OSM card from the
 [osm2clarion fork](https://github.com/neutrinus/osm2clarion)), the first
-100 MiB of the US 2011 card for the audio transplant
+100 MiB of the US 2011 card for the audio and radio steps
 (`python3 tools/fetch_image.py --list`), LeafSDTools, your NAND dump.
 
 **Steps** (full guide with every check:
@@ -95,11 +99,17 @@ python3 tools/card_mapcode.py show --image card.img
 python3 tools/ze0_consent.py patch card.img --in-place
 python3 tools/ze0_consent.py verify card.img              # PASS
 
-# b) US Audio.exe into the EU card (equalizer, beeps); after a), before c)
+# b) US Audio.exe into the EU card (equalizer, beeps); after a)
 python3 tools/audio_transplant.py plan  card.img us_card_head.img
 python3 tools/audio_transplant.py apply card.img us_card_head.img --in-place
 
-# c) your unit's map code and build name on the card
+# c) FM radio: US radio control under the EU skin; after b) and after any
+#    skin tool (features 2 and 3), never with audio_rds_launch/rdscc_as_rbds
+python3 tools/rbds_eu_skin.py plan  card.img us_card_head.img
+python3 tools/rbds_eu_skin.py apply card.img us_card_head.img
+python3 tools/rbds_eu_skin.py show  card.img              # patched
+
+# d) your unit's map code and build name on the card
 python3 tools/card_mapcode.py set --image card.img --from-nk1 nand_XXXXXXXX_XXXXXXXX.bin --dry-run
 python3 tools/card_mapcode.py set --image card.img --from-nk1 nand_XXXXXXXX_XXXXXXXX.bin --in-place
 ```
