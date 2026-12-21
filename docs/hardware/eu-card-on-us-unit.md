@@ -146,7 +146,7 @@ is only partly working (M1.58). Languages were not checked.
 
    ```bash
    python3 tools/audio_rds_launch.py show  eu_card.img   # clean / old / patched
-   python3 tools/audio_rds_launch.py patch eu_card.img
+   python3 tools/audio_rds_launch.py patch eu_card.img --in-place
    ```
 
    Cards patched with this tool before 2026-12-20 show `old`: that version
