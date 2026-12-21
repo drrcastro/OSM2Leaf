@@ -811,6 +811,18 @@
   - Claims: C-10610–C-10619
   - Result: EXP-2026-12-21-M1.66-rdscc-registry; USA `default.hv` registers 18/19 EU skin CLSIDs, not RDSCC; `rdscc_as_rbds.py` (module name + CLSID + LIBID + skin string) → EU pop-up "98.2 MHz FM RADIO PL" and EU status screen in the emulator; car test open
 
+- [x] **M1.67 — FM on the EU card in a USA unit: the micom reports RBDS 0x67; run RBDS_CC under the EU skin**
+  - Status: done · Owner: claude/project-thread-gi3w48 · Critical: no · Pair: solo
+  - Depends: M1.66
+  - Goal: explain car test 2 (2026-12-21: FM·AM opens nothing, Status shows only "kHz", sound plays) and give a card-only fix that shows the frequency on the EU radio screen.
+  - Precheck: `python3 tools/rbds_eu_skin.py --selftest`.
+  - Scope: leaf-hu-emulator runs with injected micom frames and the QEMU gdb stub, `RBDS_CC.dll`/`RDSCC.dll` type libraries and vtables, NK1 `anwdrv.dll` `CRbds` frame handlers; card-side changes only.
+  - Done when: an EXP with the reproduced car symptom, the cause, a tool that builds the fix with SUM4 verify, and an emulator run where frames for LA 0x67 show the frequency on the EU radio screen; claims; one car test plan.
+  - Stop: one session; no vendor bytes or decompiled vendor code committed.
+  - Falsifier: with frames for LA 0x67 the M1.66 card shows the frequency, or the patched card does not.
+  - Claims: C-10630–C-10639
+  - Result: EXP-2026-12-21-M1.67-rbds-under-eu-skin; micom reports FM as RBDS 0x67 (car symptom reproduced); tools/rbds_eu_skin.py puts the US RBDS_CC in the RDSCC slot with RDS DISPIDs, RDS event names, GetCurrentIntr stub, band getters + NotifyCurrentBand and an Invoke wrapper for RDS-only getters; USA frames are BCD 10 kHz, so no scaling (the first build's x10 was wrong, O11); emulator: EU radio screen titled FM, 98.7 MHz live, presets, Menu/Info, 0 skin errors; bezel TUNE/SEEK does not tune (O14); station name, map pop-up text, AM open; car test open
+
 - [ ] **H120 — Three checks that say PASS when nothing was checked (found by running the tools on a clean host)**
   - Status: open · Owner: — · Critical: no · Pair: required
   - Depends: — (serves M5.61 and M5.35: their gates run the card verifier chain on hosts we do not control; rule 17)

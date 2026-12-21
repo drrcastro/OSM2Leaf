@@ -137,37 +137,33 @@ is only partly working (M1.58). Languages were not checked.
    An untested alternative is the 4-byte `audio_tnr_patch.py patch
    eu_card.img --in-place` (EU `Audio.exe` pointed at `TNR4:`).
 
-   Run this after step 3 and before step 5. FM radio still does not fully
-   work with either variant: the transplant cuts the EU radio screen off
-   (M1.60), and the US tuner function probably tunes only the US raster.
+   Run this after step 3 and before step 5. With the transplant alone the
+   EU radio screen has no control to talk to (M1.60); the next patch
+   fixes that.
 
-   **Next to test (2026-12-20, M1.65):** instead of the transplant, keep the
-   EU `Audio.exe` and patch it so that it starts `TNR2:` itself:
-
-   ```bash
-   python3 tools/audio_rds_launch.py show  eu_card.img   # clean / old / patched
-   python3 tools/audio_rds_launch.py patch eu_card.img --in-place
-   ```
-
-   Cards patched with this tool before 2026-12-20 show `old`: that version
-   never ran on a USA unit (the tuner thread waited for module 52 and was
-   not created). In the emulator the fixed card sends RDS frames to the
-   microcontroller (bus address `0x27`); whether the USA microcontroller
-   answers is the open car test. Use it on a card without the transplant.
-
-   The EU radio screen also needs its control `RDSCC.dll`, which the USA
-   unit's own registry (in the unit, not on the card) does not know (M1.66).
-   This patch gives it the identity of the US radio control, which that
-   registry does know. Run it on the same card (whole image, in place):
+   **FM radio (2026-12-21, M1.67): transplant + `rbds_eu_skin.py`.** A USA
+   unit's microcontroller reports FM as the US RBDS tuner (bus address
+   `0x67`), so the EU radio chain never gets data (car test 2: FM·AM opens
+   nothing, Status shows only "kHz"). Keep the transplant above and put the
+   US radio control under the EU skin, on the whole card image, in place:
 
    ```bash
-   python3 tools/rdscc_as_rbds.py show  eu_card.img
-   python3 tools/rdscc_as_rbds.py patch eu_card.img
+   python3 tools/rbds_eu_skin.py plan  eu_card.img us_card_head.img   # no writes
+   python3 tools/rbds_eu_skin.py apply eu_card.img us_card_head.img
+   python3 tools/rbds_eu_skin.py show  eu_card.img                    # patched
    ```
 
-   In the emulator, with both patches, microcontroller frames for the RDS
-   tuner show on the EU radio pop-up, the map's audio bar and the Status
-   screen. Do not use this card in a Euro unit.
+   It needs a clean `RDSCC.dll`, so do **not** run `audio_rds_launch.py` or
+   `rdscc_as_rbds.py` (the M1.65/M1.66 attempt for the RDS address) on this
+   card. Run it after the skin tools (it changes one CLSID string in the
+   skin in place). In the emulator FM·AM opens the EU radio screen titled
+   "FM", the frequency follows the tuner (USA frames, e.g. 98.7 MHz),
+   presets 1–6 recall, Menu and Info open, and the skin logs no
+   `80020003`. Open for the car: station name, AM, map pop-up text; the
+   bezel TUNE/SEEK is expected **not** to tune (the EU skin does not call
+   the radio control for an RBDS source, EXP M1.67 O14). A card built with
+   the first version of the tool (before 2026-12-21 evening) multiplied
+   the frequency by 10: rebuild it. Do not use this card in a Euro unit.
 
 5. **Map code and build name.** Check the plan first, then patch:
 
