@@ -21,7 +21,13 @@ Only the original EU ``Audio.exe`` in image A, both copies, then ``SUM4``:
 * a 0x98-byte routine with the key name in the zero slack after the code
   section (``0x45150``..``0x451e8``; the section's ``psize`` covers it);
 * one pool word of ``OpenDriver`` (fn ``0x35a98``): the failure branch,
-  which only logged, now calls the routine.
+  which only logged, now calls the routine;
+* the wait of the tuner thread (thread table entry ``0x11440``, SysID
+  ``0x2000c``): AppLaunch module ``0x34`` (``TNR2:``, never launched on a
+  USA unit) -> ``0x36`` (``TNR4:``, launched there). Without it the thread
+  times out after 60 s and is never created, so ``OpenDriver`` never runs
+  (seen in the leaf-hu-emulator, 2026-12-20). Cards patched before that
+  date show ``old`` and need ``patch`` again.
 
 The routine runs only when ``CreateFile(L"TNR2:")`` failed. It calls
 ``ActivateDevice(L"\\Drivers\\Launch\\Rds", 0x32)`` (the call and arguments
@@ -30,9 +36,8 @@ again once and continues on the function's own success or failure path. On
 a Euro unit ``TNR2:`` opens the first time and the routine never runs.
 
 NOT known: whether the audio micom of a USA unit answers the RDS-mode
-commands ``CRds`` sends (mode id 3; the USA class uses 0xd). That is the car
-test. The emulator has no audio micom, so the routine is not exercised
-there.
+commands ``CRds`` sends (bus address 0x27; the USA class ``CRbds`` uses
+0x67, EXP-2026-12-20-M1.65). That is the car test.
 
 Do not combine with ``audio_transplant.py`` (the tool refuses a card whose
 ``Audio.exe`` is not the EU build) or with ``audio_tnr_patch.py``.
@@ -77,6 +82,16 @@ ACTIVATE_STUB = 0x3D11C      # import stub COREDLL!ActivateDevice
 ACTIVATE_IAT = 0x46104
 CAVE = 0x45150
 KEY = "\\Drivers\\Launch\\Rds"
+# Thread table of Audio.exe (0xb0-byte entries in the code section): the
+# tuner thread (SysID 0x2000c, entry 0x11440) first waits for AppLaunch module
+# 0x34 (TNR2: Rds), which a USA unit never launches, so after 60 s the thread
+# is not created and OpenDriver never runs (emulator, 2026-12-20). Waiting on
+# module 0x36 (TNR4: Rbds, launched on every USA unit) lets the thread start.
+TUNER_THREAD = 0x11440
+WAIT_VA = TUNER_THREAD + 8
+SYSID_VA = TUNER_THREAD + 0xAC
+WAIT_CLEAN = 0x34
+WAIT_PATCHED = 0x36
 # bytes of OpenDriver from its start to the pool (position-independent part)
 OPEN_HEAD = bytes.fromhex(
     "862f224fe07f436800e38260371f80e33c630fd6361f03e3351f00e3341f4fe3"
@@ -264,12 +279,17 @@ def state(data, base):
     stub = bytes(data[va(off0, ACTIVATE_STUB):va(off0, ACTIVATE_STUB) + 12])
     if u32(stub, 8) != ACTIVATE_IAT:
         raise SystemExit("audio_rds_launch: copy 0x%x: ActivateDevice stub not found" % base)
+    if u32(data, va(off0, SYSID_VA)) != 0x2000C:
+        raise SystemExit("audio_rds_launch: copy 0x%x: tuner thread entry not found" % base)
+    wait = u32(data, va(off0, WAIT_VA))
     cave = bytes(data[va(off0, CAVE):va(off0, CAVE) + len(blob)])
     log = u32(data, va(off0, POOL_LOG))
-    if log == LOG_FN and cave == bytes(len(blob)):
+    if log == LOG_FN and cave == bytes(len(blob)) and wait == WAIT_CLEAN:
         return "clean", off0
-    if log == CAVE and cave == blob:
+    if log == CAVE and cave == blob and wait == WAIT_PATCHED:
         return "patched", off0
+    if log == CAVE and cave == blob and wait == WAIT_CLEAN:
+        return "old", off0          # tool version before 2026-12-20: thread never starts
     raise SystemExit("audio_rds_launch: copy 0x%x: unexpected bytes (pool 0x%x); refusing" % (base, log))
 
 
@@ -281,6 +301,9 @@ def edit(data: bytearray, want_patched: bool):
         st, off0 = state(data, base)
         if (st == "patched") == want_patched:
             continue
+        new_wait = struct.pack("<I", WAIT_PATCHED if want_patched else WAIT_CLEAN)
+        data[va(off0, WAIT_VA):va(off0, WAIT_VA) + 4] = new_wait
+        writes.append((va(off0, WAIT_VA), new_wait))
         new_cave = blob if want_patched else bytes(len(blob))
         new_pool = struct.pack("<I", CAVE if want_patched else LOG_FN)
         data[va(off0, CAVE):va(off0, CAVE) + len(blob)] = new_cave

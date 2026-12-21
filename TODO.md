@@ -787,6 +787,30 @@
   - Falsifier: no module registers id 21, or its command 3 does not reach `CreateProcess`/`ShellExecute`.
   - Claims: C-10430–C-10439
 
+- [x] **M1.65 — FM on the EU card in a USA unit: tuner bus addresses, micom frames, fix of the M1.60 patch**
+  - Status: done · Owner: claude/project-thread-gi3w48 · Critical: no · Pair: solo
+  - Depends: M1.60
+  - Goal: without the car as a feedback loop, find what the tuner layers (`RDSCC`/`RBDS_CC`, EU/US `Audio.exe`, NK1 `anwdrv.dll`) send to the audio microcontroller, why the M1.60 card did not change FM, and what a card-side patch can still do.
+  - Precheck: `python3 tools/audio_rds_launch.py --selftest` passes.
+  - Scope: static decompilation (Ghidra headless), PySh4 runs of the tuner IOCTLs, leaf-hu-emulator boot of the patched EU card; no NAND or micom writes.
+  - Done when: an EXP with the bus address of each tuner class, the frame table, the reason the M1.60 patch did nothing, a fixed tool with an emulator frame to the RDS address, and one car test plan; claims.
+  - Stop: one session; no vendor bytes or decompiled vendor code committed.
+  - Falsifier: `CRds` and `CRbds` use the same bus address, or no frame reaches the RDS address after the fix.
+  - Claims: C-10600–C-10609
+  - Result: EXP-2026-12-20-M1.65-fm-tuner-bus-and-thread-wait; EU RDS = LA 0x27, US RBDS = 0x67; M1.60 tuner thread waited for module 52 and was never created; `audio_rds_launch.py` now also sets the wait to 0x36, emulator frame `60 71 27 … 70 1a ff`; car test open (Marek)
+
+- [x] **M1.66 — EU radio screen on a USA unit: the unit registry lacks RDSCC; disguise it as RBDS_CC**
+  - Status: done · Owner: claude/project-thread-gi3w48 · Critical: no · Pair: solo
+  - Depends: M1.65
+  - Goal: find why the EU radio UI stays empty on the USA NK1 even when the EU `Audio.exe` reaches the tuner (M1.65), and fix it on the card if the gap is in the head unit.
+  - Precheck: `python3 tools/audio_rds_launch.py show CARD` reports `patched`.
+  - Scope: leaf-hu-emulator runs with injected micom frames (US card as positive control), NK1 registry hives, AUI skin object table, `RDSCC.dll`/`AvCCWrapper.dll`; card-side changes only.
+  - Done when: an EXP naming the missing piece, a tool that patches and unpatches it with SUM4 verify, and an emulator run where injected frames for LA 0x27 show on the EU radio screens; claims.
+  - Stop: one session; no vendor bytes committed.
+  - Falsifier: the EU pop-up shows the injected frequency without any further patch, or the RDSCC CLSID is in NK1 `default.hv`.
+  - Claims: C-10610–C-10619
+  - Result: EXP-2026-12-21-M1.66-rdscc-registry; USA `default.hv` registers 18/19 EU skin CLSIDs, not RDSCC; `rdscc_as_rbds.py` (module name + CLSID + LIBID + skin string) → EU pop-up "98.2 MHz FM RADIO PL" and EU status screen in the emulator; car test open
+
 - [ ] **H120 — Three checks that say PASS when nothing was checked (found by running the tools on a clean host)**
   - Status: open · Owner: — · Critical: no · Pair: required
   - Depends: — (serves M5.61 and M5.35: their gates run the card verifier chain on hosts we do not control; rule 17)

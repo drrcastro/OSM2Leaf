@@ -22,3 +22,25 @@ The output is decompiled vendor code: keep it out of the repository; commit
 only VAs, field rules and counts. Pool constants show as `_DAT_xxxxxxxx`; read
 their values from the `.bin` files. `tools/callgraph.py callers/callees` gives
 the call hierarchy around a function.
+
+# Any CE module: `ce_decomp.sh` + `ce_annotate.py` (M1.65)
+
+`ce_decomp.sh` extracts one module with `cerom.py` (raw and decompressed
+sections), labels its import slots and SH-4 import thunks (`ce_labels.py`),
+imports the code section into Ghidra at its VA, maps every other section at
+its `realaddr`, creates one function per `.pdata` entry (`CeModDecomp.java`)
+and decompiles all of them. `ce_annotate.py` then replaces each pool word
+`_DAT_xxxxxxxx` by the import name, `FUN_` address, string or value it holds.
+Five modules take about a minute together.
+
+```bash
+export GHIDRA=…/ghidra_11.4.2_PUBLIC WORK=…/scratch     # WORK outside the repository
+bash tools/ghidra/ce_decomp.sh rdscc CARD_HEAD.img 0x200200 RDSCC.dll
+python3 tools/ghidra/ce_annotate.py rdscc               # -> $WORK/out/rdscc.a.c
+# NK1 modules: append NK1 to the first 100 MiB of a card, image start 0x6400000
+bash tools/ghidra/ce_decomp.sh anwdrv combo.img 0x6400000 anwdrv.dll 0x6400000
+```
+
+Pool constants loaded with `mov.w` show as `0xNNNNNNNN/*_DAT_…|s:0xVVVV*/`:
+the 16-bit value after `s:` is the one used. Output is vendor code: never
+commit it.

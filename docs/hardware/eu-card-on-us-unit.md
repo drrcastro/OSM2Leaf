@@ -138,7 +138,36 @@ is only partly working (M1.58). Languages were not checked.
    eu_card.img --in-place` (EU `Audio.exe` pointed at `TNR4:`).
 
    Run this after step 3 and before step 5. FM radio still does not fully
-   work with either variant.
+   work with either variant: the transplant cuts the EU radio screen off
+   (M1.60), and the US tuner function probably tunes only the US raster.
+
+   **Next to test (2026-12-20, M1.65):** instead of the transplant, keep the
+   EU `Audio.exe` and patch it so that it starts `TNR2:` itself:
+
+   ```bash
+   python3 tools/audio_rds_launch.py show  eu_card.img   # clean / old / patched
+   python3 tools/audio_rds_launch.py patch eu_card.img
+   ```
+
+   Cards patched with this tool before 2026-12-20 show `old`: that version
+   never ran on a USA unit (the tuner thread waited for module 52 and was
+   not created). In the emulator the fixed card sends RDS frames to the
+   microcontroller (bus address `0x27`); whether the USA microcontroller
+   answers is the open car test. Use it on a card without the transplant.
+
+   The EU radio screen also needs its control `RDSCC.dll`, which the USA
+   unit's own registry (in the unit, not on the card) does not know (M1.66).
+   This patch gives it the identity of the US radio control, which that
+   registry does know. Run it on the same card (whole image, in place):
+
+   ```bash
+   python3 tools/rdscc_as_rbds.py show  eu_card.img
+   python3 tools/rdscc_as_rbds.py patch eu_card.img
+   ```
+
+   In the emulator, with both patches, microcontroller frames for the RDS
+   tuner show on the EU radio pop-up, the map's audio bar and the Status
+   screen. Do not use this card in a Euro unit.
 
 5. **Map code and build name.** Check the plan first, then patch:
 
