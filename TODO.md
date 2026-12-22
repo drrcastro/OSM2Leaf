@@ -20,9 +20,8 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Priorities
 
-1. **Q3.2** (next): disassemble ARM `Telema.exe` around `dcc_mtx_03_00`/`dcc_mtx_03_02`/`dcc_Callback2Success`, reverse-engineer the `it-m_gw10/` `application/x-carwings-nz` traffic protocol, and design the QY8 BT DUN patch + live traffic backend.
-2. **Q2.2** (then): build a Portugal OSM `X08-03-00` map card with `albertbm/osm2clarion` and isolate the NOR+SD emulator power-cycle loop.
-3. **Q3.3**: prototype the live traffic proxy/bridge and test end-to-end in `leaf-hu-emulator`.
+1. **Q2.2** (next): build a Portugal OSM `X08-03-00` map card (`B30R070R`, `B38R070R`) with `albertbm/osm2clarion` on WSL2 ext4 and boot it in `leaf-hu-emulator`.
+2. **Q3.3** (then): prototype `tools/qy8_traffic_bridge.py` (`it-m_gw10/` `TR` `0x0611`/`0x0612`) and test end-to-end in `leaf-hu-emulator` (`master` with `tcu-netdev=tcu`), plus implement `patch/btdun_qy8/` in `leafsdtools_companion`.
 
 ## Q0 — Hardware, Dumps & Emulator Setup
 
@@ -96,8 +95,8 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Claims: C-0111–C-0140
   - Result: EXP-2026-12-22-Q3.1-btdun-telema-traffic.md; C-0111-C-0118
 
-- [ ] **Q3.2 — Reverse-engineer BT DUN transport and traffic protocol**
-  - Status: open · Owner: — · Critical: yes
+- [x] **Q3.2 — Reverse-engineer BT DUN transport and traffic protocol**
+  - Status: done · Owner: local/q3.2-btdun-traffic-proto · Critical: yes
   - Depends: Q3.1
   - Precheck: List confirmed dial-up strings, endpoints/URLs, framing headers, and CONF gates (e.g., TCU/NissanConnect items) from Q3.1.
   - Scope: BT DUN/PPP/RAS dial flow, endpoint selection, HTTP(S)/binary framing, authentication/TLS, and traffic payload schema consumed by navigation.
@@ -105,6 +104,7 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Goal: Document the exact transport and request/response protocol needed to supply live traffic data over Bluetooth DUN (or local proxy).
   - Done when: A reproducible protocol spec and synthetic parser/encoder tests are recorded in an `EXP-*` record.
   - Claims: C-0141–C-0170
+  - Result: EXP-2026-12-22-Q3.2-btdun-arm-traffic-proto.md; C-0141-C-0154
 
 - [ ] **Q3.3 — Prototype BT DUN traffic bridge and test in emulator/car**
   - Status: open · Owner: — · Critical: no
