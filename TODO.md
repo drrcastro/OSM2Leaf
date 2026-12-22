@@ -20,9 +20,9 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Priorities
 
-1. **Q1.2** (next): decode `5b 80 80 8d` framing / compressed sections across ARM QY8 NK1/NK2/NK3 images and extract the registry hives (`boot.hv`, `default.hv`, `user.hv`).
-2. **Q3.1** (then): inspect `Telema*`, `BT_Modem.dll`, `NaviTrfCC.dll`, `Prb_Apl.dll`, `Cws_Apl.dll`, `DCM_API.dll`, and `NK3` networking/TLS libraries (`wininet.dll`, `libeay32.dll`, `ssleay32.dll`).
-3. **Q2.2**: diagnose the NOR+stock-SD `power cycle; restarting QEMU` loop in `leaf-hu-emulator`, then test an `albertbm/osm2clarion` `X08-03-00` card.
+1. **Q3.2** (next): disassemble ARM `Telema.exe` around `dcc_mtx_03_00`/`dcc_mtx_03_02`/`dcc_Callback2Success`, reverse-engineer the `it-m_gw10/` `application/x-carwings-nz` traffic protocol, and design the QY8 BT DUN patch + live traffic backend.
+2. **Q2.2** (then): build a Portugal OSM `X08-03-00` map card with `albertbm/osm2clarion` and isolate the NOR+SD emulator power-cycle loop.
+3. **Q3.3**: prototype the live traffic proxy/bridge and test end-to-end in `leaf-hu-emulator`.
 
 ## Q0 — Hardware, Dumps & Emulator Setup
 
@@ -55,8 +55,8 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Claims: C-0021–C-0040
   - Result: EXP-2026-12-22-Q1.1-nor-layout.md; C-0021-C-0030; tools/qy8_nor.py
 
-- [ ] **Q1.2 — Adapt WinCE ROM tools for ARM QY8 and inventory modules**
-  - Status: open · Owner: — · Critical: yes
+- [x] **Q1.2 — Adapt WinCE ROM tools for ARM QY8 and inventory modules**
+  - Status: done · Owner: local/q1.2-arm-lzx-hives · Critical: yes
   - Depends: Q1.1
   - Precheck: Locate `ECEC`/`ROMHDR` offset(s) from Q1.1 and verify `usCPUType` in the NK1/NK2 header before changing `tools/cerom.py`.
   - Scope: `tools/cerom.py`, `tools/ce_module.py`, `tools/ce_strfind.py`, `tools/cehive.py`, and all NK1/NK2 XIP modules and registry hives discovered in the QY8 NOR dump.
@@ -64,6 +64,7 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Goal: Parse ARM Windows CE XIP images cleanly with `tools/cerom.py`, extract/list all modules (including `Navi.exe`, `Telema.exe`, `BT_*`, `TMC*`, `SYS_INF.DLL`), and dump built-in driver/registry hives.
   - Done when: `tools/cerom.py` lists all modules and sections on the real QY8 NOR dump, `--selftest` passes with ARM fixtures, and module/hive inventory is recorded in an `EXP-*` record.
   - Claims: C-0041–C-0070
+  - Result: EXP-2026-12-22-Q1.2-arm-lzx-hives.md; C-0041-C-0048; tools/ce_lzx.py
 
 ## Q2 — Updated Maps (`X08-03-00` / `CLA-NAVI06-01`)
 
@@ -84,8 +85,8 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Q3 — Live Traffic Data via BT DUN & Telematics
 
-- [ ] **Q3.1 — Locate telematics, BT DUN, and traffic modules**
-  - Status: open · Owner: — · Critical: yes
+- [x] **Q3.1 — Locate telematics, BT DUN, and traffic modules**
+  - Status: done · Owner: local/q3.1-btdun-telema-traffic · Critical: yes
   - Depends: Q1.2
   - Precheck: Confirm Q1.2 module list and readable sections/strings for `Telema*`, `BT_*`, `Navi.exe`, and traffic-related DLLs.
   - Scope: All NK1/NK2 modules referencing DUN, PPP, RAS, `Telema`, HTTP/SOAP, `TMC`, `RDSTM001`, or `TFTBL001`.
@@ -93,6 +94,7 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Goal: Map every QY8 binary, registry key, and data file involved in Bluetooth DUN connectivity, telematics requests, and traffic ingestion/display (`RDSTM001`/`TFTBL001`/`TMC`).
   - Done when: Module/entry-point inventory and string/import cross-references are recorded in an `EXP-*` record and `docs/research/claims.md`.
   - Claims: C-0111–C-0140
+  - Result: EXP-2026-12-22-Q3.1-btdun-telema-traffic.md; C-0111-C-0118
 
 - [ ] **Q3.2 — Reverse-engineer BT DUN transport and traffic protocol**
   - Status: open · Owner: — · Critical: yes

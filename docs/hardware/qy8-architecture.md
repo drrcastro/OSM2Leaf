@@ -156,11 +156,54 @@ Reproduced inside WSL2 Ubuntu 24.04 (`glibc 2.39`, `DISPLAY=:0`) using
 - NOR + stock 2018 SD clears `[ERROR]UP-00000300`/`ErrorNK1(20)` but loops on
   `qemu-clarion: power cycle; restarting QEMU` (to be isolated ahead of `Q2.2`).
 
+## Verified WinCE LZX Compression & Registry Hives (`Q1.2`)
+
+Reproduced with `tools/ce_lzx.py` and `tools/qy8_nor.py`
+(`EXP-2026-12-22-Q1.2-arm-lzx-hives.md`, `C-0041`–`C-0048`):
+
+- Compressed `FILESentry` payloads and `o32_rom` sections use Microsoft's
+  `ceDecompressROM` framing (`u24` LE block table + 16-byte header + LZX
+  `5b 80 80 8d` streams).
+- **100% coverage:** `NK1` 203/203 sections + 9/9 files; `NK2` 598/598 sections
+  + 22/22 files (`0` failures).
+- **OS version confirmed:** `NK2:Telema.exe` build paths reference
+  `c:\wince700\...` (**Windows Embedded Compact 7**).
+- **Registry hives (`NK1`):** `boot.hv` (45,056 B, 115 keys), `default.hv`
+  (663,552 B, 3,441 keys), `user.hv` (40,960 B, 76 keys) — all `EKIM` valid
+  with `0` dangling links.
+- **`default.hv` highlights:** `ExtModems\COM8` = `BT (DUN) on COM8:`,
+  `Drivers\Unimodem\Init` = `AT` / `ATE0&C1&D2`, `Comm\Ppp\Parms`, and COM
+  registrations for 15 `Telema*CC` controls.
+
+## Verified BT DUN, Telematics & Traffic Stack (`Q3.1`)
+
+Reproduced with `tools/qy8_nor.py strings` and read-only `cws_sys.py`
+(`EXP-2026-12-22-Q3.1-btdun-telema-traffic.md`, `C-0111`–`C-0118`):
+
+- **`NK2:Telema.exe`** retains the full `dcc_mtx_*` state machine (122 strings)
+  and all four `btdun_qy7` anchor strings in UTF-16LE (`dcc_mtx_03_00`
+  `0x00b048`, `dcc_mtx_03_02` `0x00b080`, `dcc_GetThreadObj` `0x002a04`,
+  `dcc_Callback2Success` `0x00a040`), plus `DCC_ReqBtDunCnct` and
+  `CWS_Ins_dccCb_ResBtDunCon`.
+- **Bluetooth DUN transport:** `NK2:BT_Modem.dll` exposes a COM stream driver
+  (`BTA7:` / `COM8:`) over `BT_MGR.dll` (`MGR_BT_dunConnect`,
+  `MGR_BT_dunDisconnect`, `DunAccess::dun_con_req_data`).
+- **Online traffic client:** `Telema.exe` implements `Cws_Apl_Trf_Dawnload`,
+  `cws_trf_sendReqList`, `cws_trf_rcvDataResp`, `cws_trf_endDownload(OK)`, and
+  `CWS_Trf_recvProc` using `application/x-carwings-nz` over plain HTTP
+  (`http://biz.nissan-gev.com/WARCondelivbas/it-m_gw10/`).
+- **Redirect config (`PRIVATE/CWS/AP/CWS_SYS` on Partition 1 exFAT):**
+  profile 1 on the stock 2018 card is already pointed at
+  `http://biz.viaaq.eu/WARCondelivbas/it-m_gw10/` (`apn='data.mono'`).
+  `Telema.exe` also references `\USB Disk\DBG_TELEMA\SD\AP\CWS_SYS`.
+- **Navigation/broadcast traffic:** `NK2:NaviTrfCC.dll` (`ITrfCtrl`, `TMC_*`)
+  and `NK1:tomato_RDSTMCDAB_ML.dll` (RDS/DAB-TMC decoding).
+
 ## Local Verification Status
 
 - Complete 2018 ZE1 dump inventory (`Q0.1`): **VERIFIED** (`EXP-2026-12-22-Q0.1-dumps-inventory.md`, `C-0001`–`C-0005`).
 - Emulator boot in WSL2 (`Q0.2`): **VERIFIED** (`EXP-2026-12-22-Q0.2-emulator-boot.md`, `C-0011`–`C-0015`).
 - 64 MiB NOR layout table (`Q1.1`): **VERIFIED** (`EXP-2026-12-22-Q1.1-nor-layout.md`, `C-0021`–`C-0030`).
-- ARM XIP module & hive inventory (`Q1.2`): **pending** (`boot.hv`/`default.hv`/`user.hv` use `5b 80 80 8d` framing; NK1 has 203/321 and NK2 has 598/1,038 compressed sections).
+- ARM XIP decompression & hive inventory (`Q1.2`): **VERIFIED** (`EXP-2026-12-22-Q1.2-arm-lzx-hives.md`, `C-0041`–`C-0048`).
 - 2018 ZE1 stock SD card census (`Q2.1`): **VERIFIED** (`EXP-2026-12-22-Q2.1-sd-census.md`, `C-0071`–`C-0079`).
-- BT DUN / telematics / traffic modules (`Q3.1`): **pending** (modules identified in NK2/NK3 by `Q1.1`/`Q2.1`).
+- BT DUN / telematics / traffic inventory (`Q3.1`): **VERIFIED** (`EXP-2026-12-22-Q3.1-btdun-telema-traffic.md`, `C-0111`–`C-0118`).

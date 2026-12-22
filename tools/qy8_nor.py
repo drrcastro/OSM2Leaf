@@ -33,6 +33,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import cerom  # noqa: E402
+import ce_lzx  # noqa: E402
+import cehive  # noqa: E402
 
 SECTOR = 512
 NOR_SIZE = 64 * 1024 * 1024
@@ -591,6 +593,25 @@ def main(argv: list[str] | None = None) -> int:
     p_ext.add_argument("nor", type=Path)
     p_ext.add_argument("-o", "--out", type=Path, required=True)
 
+    p_dec = sub.add_parser("decompress-check", help="Test WinCE LZX decompression on all files/sections")
+    p_dec.add_argument("nor", type=Path)
+    p_dec.add_argument("--image", choices=("nk1", "nk2", "all"), default="all")
+    p_dec.add_argument("--json", action="store_true")
+
+    p_hv = sub.add_parser("hives", help="Extract and parse NK1 registry hives (boot/default/user.hv)")
+    p_hv.add_argument("nor", type=Path)
+    p_hv.add_argument("--out-dir", type=Path, default=None)
+    p_hv.add_argument("--dump-keys", default=None, help="Filter registry paths by prefix (case-insensitive)")
+    p_hv.add_argument("--hive", choices=("boot.hv", "default.hv", "user.hv"), default=None)
+    p_hv.add_argument("--json", action="store_true")
+
+    p_str = sub.add_parser("strings", help="Decompress a module and search ASCII + UTF-16LE strings")
+    p_str.add_argument("nor", type=Path)
+    p_str.add_argument("--module", required=True)
+    p_str.add_argument("--image", choices=("nk1", "nk2"), default="nk2")
+    p_str.add_argument("--pattern", default=".")
+    p_str.add_argument("--limit", type=int, default=80)
+
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
@@ -663,6 +684,137 @@ def main(argv: list[str] | None = None) -> int:
         nk2 = reconstruct_mtld_image(data, OFF_NK2)
         args.out.write_bytes(nk2)
         print(f"wrote {args.out}: {len(nk2)} bytes (0x{len(nk2):x}), sha256={hashlib.sha256(nk2).hexdigest()}")
+        return 0
+
+    if args.cmd == "decompress-check":
+        results = {}
+        images = []
+        if args.image in ("nk1", "all"):
+            images.append(("nk1", data, OFF_NK1))
+        if args.image in ("nk2", "all"):
+            nk2 = reconstruct_mtld_image(data, OFF_NK2)
+            images.append(("nk2", nk2, 0))
+        for label, blob, start in images:
+            rom = cerom.CERom(blob, start)
+            s_ok = s_fail = s_raw = 0
+            f_ok = f_fail = f_raw = 0
+            fails = []
+            for m in rom.modules():
+                for idx, s in enumerate(rom.o32(m)):
+                    if not (s["flags"] & cerom.IMAGE_SCN_COMPRESSED):
+                        s_raw += 1
+                        continue
+                    off = rom.va2file(s["dataptr"])
+                    raw = blob[off : off + s["psize"]]
+                    try:
+                        dec = ce_lzx.ce_decompress_rom(raw, s["vsize"])
+                        if len(dec) <= s["vsize"]:
+                            s_ok += 1
+                        else:
+                            s_fail += 1
+                            fails.append(f"{m['name']}:s{idx}:len={len(dec)}>{s['vsize']}")
+                    except Exception as exc:
+                        s_fail += 1
+                        fails.append(f"{m['name']}:s{idx}:{exc}")
+            for fe in rom.files():
+                if fe["csize"] == fe["rsize"]:
+                    f_raw += 1
+                    continue
+                off = rom.va2file(fe["load"])
+                raw = blob[off : off + fe["csize"]]
+                try:
+                    dec = ce_lzx.ce_decompress_rom(raw, fe["rsize"])
+                    if len(dec) == fe["rsize"]:
+                        f_ok += 1
+                    else:
+                        f_fail += 1
+                        fails.append(f"file:{fe['name']}:len={len(dec)}!={fe['rsize']}")
+                except Exception as exc:
+                    f_fail += 1
+                    fails.append(f"file:{fe['name']}:{exc}")
+            results[label] = {
+                "sections_raw": s_raw, "sections_ok": s_ok, "sections_fail": s_fail,
+                "files_raw": f_raw, "files_ok": f_ok, "files_fail": f_fail,
+                "failures": fails[:20],
+            }
+        if args.json:
+            print(json.dumps(results, indent=2))
+        else:
+            for label, r in results.items():
+                print(
+                    f"{label.upper()}: sections raw={r['sections_raw']} ok={r['sections_ok']} fail={r['sections_fail']} | "
+                    f"files raw={r['files_raw']} ok={r['files_ok']} fail={r['files_fail']}"
+                )
+                for fl in r["failures"]:
+                    print(f"  FAIL: {fl}")
+        return 0 if all(r["sections_fail"] == 0 and r["files_fail"] == 0 for r in results.values()) else 1
+
+    if args.cmd == "hives":
+        rom1 = cerom.CERom(data, OFF_NK1)
+        out = {}
+        for fe in rom1.files():
+            if not fe["name"].endswith(".hv"):
+                continue
+            if args.hive and fe["name"].lower() != args.hive.lower():
+                continue
+            off = rom1.va2file(fe["load"])
+            raw = data[off : off + fe["csize"]]
+            dec = raw if fe["csize"] == fe["rsize"] else ce_lzx.ce_decompress_rom(raw, fe["rsize"])
+            if args.out_dir:
+                args.out_dir.mkdir(parents=True, exist_ok=True)
+                (args.out_dir / fe["name"]).write_bytes(dec)
+            rows, stats = cehive.tree(dec)
+            entries = {}
+            if args.dump_keys is not None:
+                pref = args.dump_keys.lower()
+                for kpath, vn, vt, vtxt in rows:
+                    if pref in kpath.lower():
+                        bucket = entries.setdefault(kpath, {})
+                        if vn is not None:
+                            bucket[vn] = f"({vt}) {vtxt}"
+            out[fe["name"]] = {
+                "size": len(dec),
+                "sha256": hashlib.sha256(dec).hexdigest(),
+                "key_count": stats["keys"],
+                "value_count": stats["values"],
+                "dangling": stats["dangling"],
+                "entries": entries,
+            }
+        if args.json:
+            print(json.dumps(out, indent=2))
+        else:
+            for name, r in out.items():
+                print(f"{name}: {r['size']} B, sha256={r['sha256']}, keys={r['key_count']}, dangling={r['dangling']}")
+                for kp, vals in r["entries"].items():
+                    print(f"  [{kp}]")
+                    for vn, vt in vals.items():
+                        print(f"    {vn} = {vt}")
+        return 0
+
+    if args.cmd == "strings":
+        blob = data if args.image == "nk1" else reconstruct_mtld_image(data, OFF_NK2)
+        rom = cerom.CERom(blob, OFF_NK1 if args.image == "nk1" else 0)
+        mod = rom.module(args.module)
+        pat = re.compile(args.pattern, re.IGNORECASE)
+        hits: list[str] = []
+        seen: set[str] = set()
+        for idx, s in enumerate(rom.o32(mod)):
+            off = rom.va2file(s["dataptr"])
+            raw = blob[off : off + s["psize"]]
+            sec_data = ce_lzx.ce_decompress_rom(raw, s["vsize"]) if (s["flags"] & cerom.IMAGE_SCN_COMPRESSED) else raw
+            for m in re.findall(rb"[\x20-\x7e]{5,180}", sec_data):
+                t = m.decode("ascii", "ignore")
+                if t not in seen and pat.search(t):
+                    seen.add(t)
+                    hits.append(f"s{idx}:A: {t}")
+            for m in re.findall(rb"(?:[\x20-\x7e]\x00){5,180}", sec_data):
+                t = m.decode("utf-16-le", "ignore")
+                if t not in seen and pat.search(t):
+                    seen.add(t)
+                    hits.append(f"s{idx}:W: {t}")
+        for line in hits[: args.limit]:
+            print(line)
+        print(f"--- {len(hits)} match(es) (shown {min(len(hits), args.limit)}) ---")
         return 0
 
     return 2
