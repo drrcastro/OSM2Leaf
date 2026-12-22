@@ -20,10 +20,9 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Priorities
 
-1. **Q1.2** (next): adapt WinCE ROM tools for ARM QY8 NK1/NK2/NK3 images and extract the registry hives (`boot.hv`, `default.hv`, `user.hv`).
+1. **Q1.2** (next): decode `5b 80 80 8d` framing / compressed sections across ARM QY8 NK1/NK2/NK3 images and extract the registry hives (`boot.hv`, `default.hv`, `user.hv`).
 2. **Q3.1** (then): inspect `Telema*`, `BT_Modem.dll`, `NaviTrfCC.dll`, `Prb_Apl.dll`, `Cws_Apl.dll`, `DCM_API.dll`, and `NK3` networking/TLS libraries (`wininet.dll`, `libeay32.dll`, `ssleay32.dll`).
-3. **Q0.2**: install Ubuntu 24.04 in WSL2 (`wsl --install -d Ubuntu-24.04`) and boot the 64 MiB NOR dump in `leaf-hu-emulator` (`-M clarion-qy8`).
-4. **Q2.2**: build an `X08-03-00` test map card with `albertbm/osm2clarion` once `Q0.2` boots.
+3. **Q2.2**: diagnose the NOR+stock-SD `power cycle; restarting QEMU` loop in `leaf-hu-emulator`, then test an `albertbm/osm2clarion` `X08-03-00` card.
 
 ## Q0 — Hardware, Dumps & Emulator Setup
 
@@ -35,12 +34,13 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Claims: C-0001–C-0010
   - Result: EXP-2026-12-22-Q0.1-dumps-inventory.md; C-0001-C-0005
 
-- [ ] **Q0.2 — Identify QY8 model/build and boot NOR dump in leaf-hu-emulator**
-  - Status: open · Owner: — · Critical: yes
+- [x] **Q0.2 — Identify QY8 model/build and boot NOR dump in leaf-hu-emulator**
+  - Status: done · Owner: local/q0.2-emulator-boot · Critical: yes
   - Depends: Q0.1
   - Goal: Run `qemu-clarion --identify NOR` (Linux/WSL2) to record the exact QY8 model and firmware build (`G218...`), and achieve a repeatable headless and display boot of the 64 MiB NOR dump under `alexpalyan/leaf-hu-emulator` (`-M clarion-qy8`).
   - Done when: Model, region, and build ID are recorded with a verified boot log in an `EXP-*` record and `docs/research/claims.md`.
   - Claims: C-0011–C-0020
+  - Result: EXP-2026-12-22-Q0.2-emulator-boot.md; C-0011-C-0015
 
 ## Q1 — Firmware Reverse Engineering (64 MiB NOR / ARM WinCE)
 

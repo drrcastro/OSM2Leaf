@@ -134,11 +134,33 @@ Notable `NK3` (`G318ENNI.120`) modules include `wininet.dll`, `urlmon.dll`,
 `libeay32.dll`, `ssleay32.dll`, `zlib.dll`, `CarPlay.exe`, `AirPlay.dll`, and
 `AndroidAuto.exe`.
 
+## Verified Emulator Boot Baseline (`leaf-hu-emulator v0.2.1`, WSL2)
+
+Reproduced inside WSL2 Ubuntu 24.04 (`glibc 2.39`, `DISPLAY=:0`) using
+`alexpalyan/leaf-hu-emulator v0.2.1` (`EXP-2026-12-22-Q0.2-emulator-boot.md`,
+`C-0011`–`C-0015`):
+
+- `qemu-clarion --identify` detects `QY8602NC`, series `QY8`
+  (`clarion-qy8`, `qemu-system-arm`), firmware `G218ENNI.120` (NOR `0xac0016`),
+  board `g218 (auto)`, `TMA460` touch controller, and `SGX540` revision
+  `00010200`.
+- `--read-only` protects both NOR and SD inputs with temporary `qcow2`
+  overlays (no writes to originals).
+- NOR-only headless boot runs `BL16XMNI.004` (`DIPSW=5`, `NORM(RES)>>`,
+  `[ERROR]UP-00000300`, `ErrorNK1(20)`), hooks WinCE debug print routines
+  (`NKvDbgPrintfW` `0x4002a99c`, `OutputDebugStringW` `0x4002992c`,
+  `NKDbgPrintfW` `0x4002a9f8`), executes `CommonDLL`, `DebugShellDll`,
+  `AntitheftUnlock(3)`, `FailsafeEXE`, and `GetNissanMCNCarType`, and
+  completes the `clarion-dispmicom` handshake (`QEMUDISP001`) by ~15.0 virtual
+  seconds.
+- NOR + stock 2018 SD clears `[ERROR]UP-00000300`/`ErrorNK1(20)` but loops on
+  `qemu-clarion: power cycle; restarting QEMU` (to be isolated ahead of `Q2.2`).
+
 ## Local Verification Status
 
 - Complete 2018 ZE1 dump inventory (`Q0.1`): **VERIFIED** (`EXP-2026-12-22-Q0.1-dumps-inventory.md`, `C-0001`–`C-0005`).
+- Emulator boot in WSL2 (`Q0.2`): **VERIFIED** (`EXP-2026-12-22-Q0.2-emulator-boot.md`, `C-0011`–`C-0015`).
 - 64 MiB NOR layout table (`Q1.1`): **VERIFIED** (`EXP-2026-12-22-Q1.1-nor-layout.md`, `C-0021`–`C-0030`).
-- ARM XIP module & hive inventory (`Q1.2`): **pending**.
+- ARM XIP module & hive inventory (`Q1.2`): **pending** (`boot.hv`/`default.hv`/`user.hv` use `5b 80 80 8d` framing; NK1 has 203/321 and NK2 has 598/1,038 compressed sections).
 - 2018 ZE1 stock SD card census (`Q2.1`): **VERIFIED** (`EXP-2026-12-22-Q2.1-sd-census.md`, `C-0071`–`C-0079`).
-- Emulator boot in WSL2 (`Q0.2`): **pending** (WSL2 installed; run `wsl --install -d Ubuntu-24.04`).
 - BT DUN / telematics / traffic modules (`Q3.1`): **pending** (modules identified in NK2/NK3 by `Q1.1`/`Q2.1`).
