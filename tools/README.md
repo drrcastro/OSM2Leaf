@@ -30,6 +30,7 @@ research fork (2018 Nissan Leaf ZE1 / late AZE0, ARM Renesas R-Car, Windows CE,
 | `ce_drivers.py` | Built-in driver and `Init` launch table extractor from CE hives |
 | `cecompress.py` | Windows CE ROM section compression/decompression codec helpers |
 | `ce_strfind.py` | String search across uncompressed and compressed CE ROM sections |
+| `qy8_nor.py` | Clarion QY8 64 MiB NOR parser (`PROD` model, region map, `MTLD`/`MTCP` LZ4 NK2 reconstruction, module listing) |
 
 ## Clarion containers, grid, and utilities
 

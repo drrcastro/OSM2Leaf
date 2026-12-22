@@ -20,6 +20,7 @@ Source: `alexpalyan/leaf-hu-emulator` (`docs/clarion/units.md`).
 | `QY8600NE` | ZE1 | USA | `G218NNNI.161` | `G218` (TMA460) |
 | `QY8602NA` | ZE1 | EUR | `G218ENNI.094` | `G218` (TMA460) |
 | `QY8602NB` | ZE1 | EUR | `G218ENNI.120` | `G218` (TMA460) |
+| `QY8602NC` | ZE1 | EUR | `G218ENNI.120` | `G218` (TMA460) *(verified locally, C-0021)* |
 | `QY8652NB` | ZE1 | EUR | `G218ENNI.120` | `G218` (TMA460) |
 | `QY8605NB` | ZE1 | JPN | `G218JNNI.271` | `G218` (TMA460) |
 
@@ -75,9 +76,42 @@ cards; Japanese QY8 cards differ and are not tile-based).
   speed limits/cameras, addresses, and POIs work; on-screen map version string
   remains an open gap.
 
+## Verified 64 MiB NOR Flash Map (`QY8602NC` / `G218ENNI.120`)
+
+Reproduced with `tools/qy8_nor.py` on the local 64 MiB dump
+(`EXP-2026-12-22-Q1.1-nor-layout.md`, `C-0021`–`C-0030`):
+
+| Offset range | Size | Name | Format | Details |
+| --- | ---: | --- | --- | --- |
+| `0x00000000..0x00040000` | 256 KiB | `IPL` | WinCE XIP (`SUM4`) | `BL16XMNI.004`, part `470-5497-03`, `cpu=0x01c2`, 1 module |
+| `0x00040000..0x00048000` | 32 KiB | `PROD` | `PROD` | Model `QY8602NC` at `+0x40` (serial excluded) |
+| `0x00048000..0x00060000` | 96 KiB | `PROD2` | `PROD2` | Model `QY8602NC` at `+0x40` (serial excluded) |
+| `0x00060000..0x000e0000` | 512 KiB | `LDR2` | WinCE XIP (`SUM4`) | `PS13XXXX.001`, part `470-4110-00`, `cpu=0x01c2`, 1 module |
+| `0x000e0000..0x00100000` | 128 KiB | `CONF` | `CONF` | Dual copies with `CMPL` markers at `0x000e11d8`, `0x000e23a4` |
+| `0x00100000..0x00120000` | 128 KiB | `VEUP` | `VEUP` | Update flag block |
+| `0x00120000..0x00180000` | 384 KiB | `ASLG` | `ASLG` | System log block |
+| `0x00180000..0x001c0000` | 256 KiB | `BE14` | `SUM4` | `BE14XXNI.018`, part `485-1822-00` |
+| `0x001c0000..0x00ac0000` | 9 MiB | `NK1` | WinCE XIP (`SUM4`) | `G118ENNI.120`, part `470-6259-43`, map `GEURX-30-100-100`, `cpu=0x01c2`, 98 modules, 14 files (`boot.hv`/`default.hv`/`user.hv`) |
+| `0x00ac0000..0x02ae0000` | 32.125 MiB | `NK2` | `MTLD`/`MTCP` WinCE XIP | `G218ENNI.120`, part `470-6260-43`, seg0 `MTCP` raw LZ4 (14 chunks → 28,048,896 B) + seg1 raw (20,658,176 B) → 48,707,072 B, `cpu=0x01c2`, 298 modules, 44 files |
+| `0x02ae0000..0x02ec3600` | 3.89 MiB | `AD18` | `MTLD`/`MTCP` SH-4A | `AD18XXNI.639`, part `470-6796-05`, seg0 raw SH-4A + seg1 `MTCP` (1 chunk) |
+| `0x02ec3600..0x03fb0000` | 16.92 MiB | `ASSETS` | Resources | Non-`0xFF` data ending at `0x03fb0000` |
+| `0x03fb0000..0x03fc0000` | 64 KiB | `FREE` | Erased | `0xFF` |
+| `0x03fc0000..0x04000000` | 256 KiB | `SMST` | `SMST` | Persistent state store |
+
+### `MTLD` / `MTCP` Container Structure
+
+- Clarion wrapper header is 512 bytes (`+0x00` payload length, `+0x16` build
+  string, `+0x30` `SUM4`, `+0x50` part number, `+0x70` `MTLD` + `u32 count` +
+  `u32 checksum`, `+0x90 + i*0x20` segment descriptors, `+0x1fc` `NKOK`).
+- Each 32-byte `MTLD` entry holds `start_sector`, `num_sectors`, `byte_size`,
+  `checksum`, 4-byte magic (`MTCP` or zero for raw), and `dst_offset`.
+- `MTCP` headers are 512 bytes (`magic="MTCP"`, `u32 chunk_count`,
+  `u32 chunk_size`), followed by 32-byte chunk descriptors (`sectors`, `ulen`,
+  `clen`, `checksum`) and raw LZ4 blocks aligned to 512-byte sectors.
+
 ## Local Verification Status
 
-- 64 MiB NOR layout table: **pending `Q1.1`**.
-- ARM XIP module & hive inventory: **pending `Q1.2`**.
-- 2018 ZE1 stock SD card census: **pending `Q2.1`**.
-- BT DUN / telematics / traffic modules: **pending `Q3.1`**.
+- 64 MiB NOR layout table (`Q1.1`): **VERIFIED** (`EXP-2026-12-22-Q1.1-nor-layout.md`, `C-0021`–`C-0030`).
+- ARM XIP module & hive inventory (`Q1.2`): **pending**.
+- 2018 ZE1 stock SD card census (`Q2.1`): **pending** (card imaging in progress).
+- BT DUN / telematics / traffic modules (`Q3.1`): **pending** (modules identified in NK2 by `Q1.1`).

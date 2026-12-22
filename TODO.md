@@ -20,14 +20,15 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Priorities
 
-1. **Q0.1** (next): obtain 2018 Leaf ZE1 QY8xxx dumps via LeafSDTools and record SHA-256 hashes.
-2. **Q0.2** (then): identify the exact QY8 model/build and boot the 64 MiB NOR dump in `leaf-hu-emulator`.
-3. **Q1.1** and **Q2.1**: map the NOR flash layout and census the stock SD card once dumps exist.
+1. **Q0.1** (in progress): finish imaging the stock map SD card (`SD_navi`) to complete the dump set.
+2. **Q1.2** (next): adapt WinCE ROM tools for ARM QY8 NK1/NK2 images and dump the registry hives.
+3. **Q0.2** (then): install WSL2 and boot the 64 MiB NOR dump in `leaf-hu-emulator` (`-M clarion-qy8`).
+4. **Q2.1**: census the stock map SD image once imaging completes.
 
 ## Q0 — Hardware, Dumps & Emulator Setup
 
 - [ ] **Q0.1 — Obtain 2018 Leaf ZE1 QY8xxx dumps via LeafSDTools**
-  - Status: open · Owner: — · Critical: yes
+  - Status: in progress · Owner: local/q0.1-dumps · Critical: yes
   - Depends: none
   - Goal: Collect full read-only backups from the 2018 Nissan Leaf ZE1 unit (`CONF BACKUP`, 64 MiB NOR flash dump, `SRAM`/`VFlash`, SD Card PIN if shown, and a raw stock map SD card image), store them in git-ignored `archive/`, and record SHA-256 hashes (no personal data committed).
   - Done when: All local dumps exist in `archive/`, SHA-256 hashes and sizes are recorded in `docs/research/claims.md` and an `EXP-*` record, and `EXP` passes `tools/exp_check.py`.
@@ -42,8 +43,8 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Q1 — Firmware Reverse Engineering (64 MiB NOR / ARM WinCE)
 
-- [ ] **Q1.1 — Map 64 MiB NOR flash layout**
-  - Status: open · Owner: — · Critical: yes
+- [x] **Q1.1 — Map 64 MiB NOR flash layout**
+  - Status: done · Owner: local/q1.1-nor-layout · Critical: yes
   - Depends: Q0.1
   - Precheck: Verify `archive/nand_*.bin` is exactly 67,108,864 bytes (64 MiB) and confirm `ECEC` signatures and `PROD`/`CONF` offsets in the raw image.
   - Scope: Entire 64 MiB CS0 NOR flash dump (bootloader, NK1/NK2 WinCE XIP regions, `PROD`, `CONF`, user stores); excludes SD card partitions.
@@ -51,6 +52,7 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Goal: Document the exact byte ranges, magic headers, and purposes of every partition/region inside the 64 MiB QY8 NOR flash image.
   - Done when: `docs/hardware/qy8-architecture.md` records the verified region table and an `EXP-*` record reproduces the offsets and SHA-256 hashes.
   - Claims: C-0021–C-0040
+  - Result: EXP-2026-12-22-Q1.1-nor-layout.md; C-0021-C-0030; tools/qy8_nor.py
 
 - [ ] **Q1.2 — Adapt WinCE ROM tools for ARM QY8 and inventory modules**
   - Status: open · Owner: — · Critical: yes
