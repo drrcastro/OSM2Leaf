@@ -20,19 +20,20 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Priorities
 
-1. **Q0.1** (in progress): finish imaging the stock map SD card (`SD_navi`) to complete the dump set.
-2. **Q1.2** (next): adapt WinCE ROM tools for ARM QY8 NK1/NK2 images and dump the registry hives.
-3. **Q0.2** (then): install WSL2 and boot the 64 MiB NOR dump in `leaf-hu-emulator` (`-M clarion-qy8`).
-4. **Q2.1**: census the stock map SD image once imaging completes.
+1. **Q1.2** (next): adapt WinCE ROM tools for ARM QY8 NK1/NK2/NK3 images and extract the registry hives (`boot.hv`, `default.hv`, `user.hv`).
+2. **Q3.1** (then): inspect `Telema*`, `BT_Modem.dll`, `NaviTrfCC.dll`, `Prb_Apl.dll`, `Cws_Apl.dll`, `DCM_API.dll`, and `NK3` networking/TLS libraries (`wininet.dll`, `libeay32.dll`, `ssleay32.dll`).
+3. **Q0.2**: install Ubuntu 24.04 in WSL2 (`wsl --install -d Ubuntu-24.04`) and boot the 64 MiB NOR dump in `leaf-hu-emulator` (`-M clarion-qy8`).
+4. **Q2.2**: build an `X08-03-00` test map card with `albertbm/osm2clarion` once `Q0.2` boots.
 
 ## Q0 — Hardware, Dumps & Emulator Setup
 
-- [ ] **Q0.1 — Obtain 2018 Leaf ZE1 QY8xxx dumps via LeafSDTools**
-  - Status: in progress · Owner: local/q0.1-dumps · Critical: yes
+- [x] **Q0.1 — Obtain 2018 Leaf ZE1 QY8xxx dumps via LeafSDTools**
+  - Status: done · Owner: local/q0.1-dumps · Critical: yes
   - Depends: none
   - Goal: Collect full read-only backups from the 2018 Nissan Leaf ZE1 unit (`CONF BACKUP`, 64 MiB NOR flash dump, `SRAM`/`VFlash`, SD Card PIN if shown, and a raw stock map SD card image), store them in git-ignored `archive/`, and record SHA-256 hashes (no personal data committed).
   - Done when: All local dumps exist in `archive/`, SHA-256 hashes and sizes are recorded in `docs/research/claims.md` and an `EXP-*` record, and `EXP` passes `tools/exp_check.py`.
   - Claims: C-0001–C-0010
+  - Result: EXP-2026-12-22-Q0.1-dumps-inventory.md; C-0001-C-0005
 
 - [ ] **Q0.2 — Identify QY8 model/build and boot NOR dump in leaf-hu-emulator**
   - Status: open · Owner: — · Critical: yes
@@ -66,12 +67,13 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Q2 — Updated Maps (`X08-03-00` / `CLA-NAVI06-01`)
 
-- [ ] **Q2.1 — Census stock 2018 QY8 SD card layout**
-  - Status: open · Owner: — · Critical: no
+- [x] **Q2.1 — Census stock 2018 QY8 SD card layout**
+  - Status: done · Owner: local/q2.1-sd-census · Critical: no
   - Depends: Q0.1
   - Goal: Record partition layout, directory/file census, `.cmp`/`.ind` counts (`REFER001`), tile inventory (`MAPAL001`), `DRSTR001.DAT`, `CMP.LST`, `VER_INFO/DB_INFO.TXT`, `TMC/`, `RDSTM001/`, and `TFTBL001/`, cross-checked against `albertbm/osm2clarion` documentation.
   - Done when: Verified census and diffs vs `albertbm/osm2clarion` `docs/FORMAT.md` are recorded in an `EXP-*` record and `docs/research/claims.md`.
   - Claims: C-0071–C-0090
+  - Result: EXP-2026-12-22-Q2.1-sd-census.md; C-0071-C-0079; tools/qy8_sd.py
 
 - [ ] **Q2.2 — Build and validate OSM map card with osm2clarion**
   - Status: open · Owner: — · Critical: no

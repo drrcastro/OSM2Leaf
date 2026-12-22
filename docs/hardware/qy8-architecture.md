@@ -109,9 +109,36 @@ Reproduced with `tools/qy8_nor.py` on the local 64 MiB dump
   `u32 chunk_size`), followed by 32-byte chunk descriptors (`sectors`, `ulen`,
   `clen`, `checksum`) and raw LZ4 blocks aligned to 512-byte sectors.
 
+## Verified Stock Map SD Card Layout (`GEURX-30-106-100` vs `GEURX-30-105-100`)
+
+Reproduced with `tools/qy8_sd.py` (`EXP-2026-12-22-Q2.1-sd-census.md`,
+`C-0071`–`C-0079`):
+
+| Property | 2018 Stock (`GEURX-30-106-100`) | 2017 Reference (`GEURX-30-105-100`) |
+| --- | --- | --- |
+| Raw image size | `16,039,018,496` B (14.94 GiB) | `16,039,018,496` B (14.94 GiB) |
+| LBA 1 (`0x200`) | `CLARION ID` | `CLARION ID` |
+| Pre-partition `NK3` (`0x02000000`) | `G318ENNI.120` (`470-6261-43`, `0x88c864` B, ARM XIP `0x01c2`, 22 modules) | Same (`G318ENNI.120`, 22 modules) |
+| MBR Partition 0 (FAT32) | Type `0x0c`, LBA `888833` (`0x1b200200`), 29,855,744 sectors, 64 KiB clusters | Type `0x0c`, LBA `888833` (`0x1b200200`), 29,630,464 sectors, 64 KiB clusters |
+| MBR Partition 1 | Type `0x0c`, LBA `30744577` (`0x3aa400200`), 532,480 sectors (`exFAT`, 272.6 MB) | Absent |
+| `VER_INFO/DB_INFO.TXT` | `GEURX-30-106-100` \| `0100` \| `18-04` \| `485365201-004` \| `201800000` | `GEURX-30-105-100` \| `0100` \| `17-33` \| `485342301-033` \| `201700000` |
+| Tile header (`B28R070R.DAT`) | `CLARION` / `ZENRIN` / `CLA-NAVI06-01` / `X08-03-00` / `18/02/05/01` | `CLARION` / `ZENRIN` / `CLA-NAVI06-01` / `X08-03-00` / `17/09/01/01` |
+| Filesystem census | 102 dirs / 14,830 files / 14,443,884,249 B (13.45 GiB) | 102 dirs / 14,850 files / 14,296,786,697 B (13.31 GiB) |
+| `MAPAL001/` | 52 tiles + `LEV3456R.DAT` (5,224,469,248 B) | 52 tiles + `LEV3456R.DAT` (5,162,906,624 B) |
+| `REFER001/` | 200 `.cmp` / 200 `.ind` + `ICODE001.DAT` (adds `ZCODE038.DAT.{cmp,ind}`) | 199 `.cmp` / 199 `.ind` + `ICODE001.DAT` |
+| `CMP.LST` | 200 entries | 199 entries |
+| `DRSTR001.DAT` | 466,248 B, 33 nodes, 14,529 entries | 466,952 B, 33 nodes, 14,551 entries |
+| `TFTBL001/` / `RDSTM001/` / `TMC/` | `TFCAT253.DAT` (868.3 MB) / 70.0 MB / `reception.dat` (208 B) | `TFCAT253.DAT` (861.0 MB) / 69.4 MB / `reception.dat` (208 B) |
+
+Notable `NK3` (`G318ENNI.120`) modules include `wininet.dll`, `urlmon.dll`,
+`libeay32.dll`, `ssleay32.dll`, `zlib.dll`, `CarPlay.exe`, `AirPlay.dll`, and
+`AndroidAuto.exe`.
+
 ## Local Verification Status
 
+- Complete 2018 ZE1 dump inventory (`Q0.1`): **VERIFIED** (`EXP-2026-12-22-Q0.1-dumps-inventory.md`, `C-0001`–`C-0005`).
 - 64 MiB NOR layout table (`Q1.1`): **VERIFIED** (`EXP-2026-12-22-Q1.1-nor-layout.md`, `C-0021`–`C-0030`).
 - ARM XIP module & hive inventory (`Q1.2`): **pending**.
-- 2018 ZE1 stock SD card census (`Q2.1`): **pending** (card imaging in progress).
-- BT DUN / telematics / traffic modules (`Q3.1`): **pending** (modules identified in NK2 by `Q1.1`).
+- 2018 ZE1 stock SD card census (`Q2.1`): **VERIFIED** (`EXP-2026-12-22-Q2.1-sd-census.md`, `C-0071`–`C-0079`).
+- Emulator boot in WSL2 (`Q0.2`): **pending** (WSL2 installed; run `wsl --install -d Ubuntu-24.04`).
+- BT DUN / telematics / traffic modules (`Q3.1`): **pending** (modules identified in NK2/NK3 by `Q1.1`/`Q2.1`).
