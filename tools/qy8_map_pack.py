@@ -885,12 +885,20 @@ def pack_image(
                 out_fh.seek(cur_size + (pad_align - rem) - 1)
                 out_fh.write(b"\x00")
 
-            # 6. Update MBR partition entries (P0 + optional P1)
+            # 6. Update MBR partition entries (P0 + optional P1) and mirror into
+            # LBA 1 ("CLARION ID"), which NK1:SDHC.dll substitutes when WinCE
+            # reads sector 0 (0xefa29918..0xefa299a8).
             struct.pack_into("<II", mbr, 446 + 8, p0_lba, geom["total_sectors"])
             if p1_info is not None:
                 struct.pack_into("<II", mbr, 446 + 16 + 8, p1_lba_new, p1_info["sectors"])
             out_fh.seek(0)
             out_fh.write(mbr)
+            src.fh.seek(SECTOR)
+            lba1 = bytearray(src.fh.read(SECTOR))
+            if lba1[:10] == b"CLARION ID":
+                lba1[446:512] = mbr[446:512]
+                out_fh.seek(SECTOR)
+                out_fh.write(lba1)
 
         final_size = out_path.stat().st_size
         return {
@@ -1020,6 +1028,14 @@ def run_selftest() -> int:
 
         with qy8_sd.Fat32Image(out_img) as out_sd:
             check("out_clarion_id", out_sd.read_clarion_id() == "CLARION ID")
+            out_sd.fh.seek(0)
+            out_l0 = out_sd.fh.read(SECTOR)
+            out_l1 = out_sd.fh.read(SECTOR)
+            check(
+                "out_lba1_mbr_synced",
+                out_l1[:10] == b"CLARION ID" and out_l1[446:512] == out_l0[446:512],
+                "LBA 1 partition table did not match LBA 0",
+            )
             ref_names = [e["name"].upper() for e in out_sd.list_dir(out_sd.find_entry("REFER001")["cluster"])]
             check("out_refer_pt_only", "ADDRE027.DAT.CMP" in ref_names and "ADDRE007.DAT.CMP" not in ref_names, str(ref_names))
             sp_names = [e["name"].upper() for e in out_sd.list_dir(out_sd.find_entry("SPEECH")["cluster"])]
