@@ -152,7 +152,25 @@ Verified in `EXP-2026-12-23-Q2.2-clarion-id-mbr-fix.md` (`C-0220`–`C-0224`):
   must mirror `LBA 0[446:512]` into `LBA 1[446:512]` while keeping
   `LBA 1[0:446]` intact. Editing `LBA 0` alone leaves WinCE `mspart.dll` reading
   stale factory offsets. Verified on the `4.71 GiB` Portugal-only image (`P1`
-  relocated to `LBA 9,338,881`) via `qemu-clarion --dbgprint`.
+  relocated to `LBA 9,338,881`) via `qemu-clarion --dbgprint` and in a real
+  2018 Leaf ZE1.
+
+### `MMAIN001.DAT` Date Gate & Map Read Error Codes (`C-0230`–`C-0233`)
+
+Verified in `EXP-2026-12-23-Q2.2-mmain-date-error4.md`:
+
+- **`NK2:Navi.exe` `ChkVolDate` (`0x4989f8`):** parses UTF-16BE
+  `DATA VERSION YY/MM/DD/NN` from `MMAIN001.DAT` (`+0xfa..+0x10a`, `0x498910`)
+  as BCD `20 YY MM DD`, reads the unit's SMD date (`0x498974`), and checks
+  `SMD >= MMAIN_date` (`0x498a60`). Newer map stamps fail with
+  `OBJ_DiscRefuse(8)` (`IOM_CdStatus_readManage:ChkVolDate Unmatch![MMAIN-Dt NG]`).
+- **`NK2:NaviGeneralCC.dll` `getMapReadErrorCode` (`0x42734c58..0x42734ccc`):**
+  maps internal `OBJ_DiscRefuse` codes to the on-screen `Map data read error (N)`
+  dialog: `9 → 1` (no SD / init / SMD), `2 → 2` (DB code mismatch), `7 → 3`
+  (license error), `8 → 4` (`ChkVolDate` mismatch), `4 → 5`, `5 → 6`, `6 → 7`.
+- **Consequence:** do **not** bump `map_year` in `osm2clarion` QY8 profiles
+  above the unit's SMD year; `tools/qy8_map_pack.py` clamps `MMAIN001.DAT`
+  `DATA VERSION` down to the kept tile header automatically.
 
 ## Verified Emulator Boot Baseline (`leaf-hu-emulator v0.2.1`, WSL2)
 

@@ -199,8 +199,35 @@ def _walk_level_table(buf: bytes, off: int = MMAIN_LEVEL_OFF, elen: int = 4) -> 
     return sections, p
 
 
+def _parse_data_version_tuple(hdr: bytes) -> tuple[int, ...] | None:
+    """Parse UTF-16BE ``DATA VERSION YY/MM/DD/NN`` at header offset ``0xe0..0x120``."""
+    if len(hdr) < 0x120:
+        return None
+    raw = hdr[0xE0:0x120]
+    chars: list[str] = []
+    for i in range(0, len(raw), 2):
+        code = (raw[i] << 8) | raw[i + 1]
+        if code in (0x0000, 0xFFFF):
+            break
+        chars.append(chr(code))
+    txt = "".join(chars).strip()
+    if not txt.startswith("DATA VERSION "):
+        return None
+    parts = txt[len("DATA VERSION ") :].split("/")
+    try:
+        return tuple(int(p) for p in parts)
+    except ValueError:
+        return None
+
+
 def rebuild_mmain(orig_mmain: bytes, tile_headers: list[bytes]) -> bytes:
-    """Sum level-table counts across kept tiles + LEV3456R.DAT into MMAIN001.DAT."""
+    """Sum level-table counts across kept tiles + LEV3456R.DAT into MMAIN001.DAT.
+
+    Also clamps ``DATA VERSION`` (``0xe0..0x120``) down to the kept tile header
+    when ``orig_mmain`` carries a newer stamp (e.g. ``26/...`` over stock
+    ``18/...`` tiles), because QY8 ``NK2:Navi.exe`` ``ChkVolDate`` (``0x4989f8``)
+    rejects maps newer than the unit SMD with ``Map data read error (4)``.
+    """
     totals: dict[tuple[int, int], tuple[int, int]] = {}
     for hdr in tile_headers:
         secs, _ = _walk_level_table(hdr, MMAIN_LEVEL_OFF, 4)
@@ -225,6 +252,13 @@ def rebuild_mmain(orig_mmain: bytes, tile_headers: list[bytes]) -> bytes:
             rebuilt.extend(struct.pack(">BBH", level, typ, min(cnt, 0xFFFF)))
 
     out = bytearray(orig_mmain)
+    orig_ver = _parse_data_version_tuple(orig_mmain)
+    if orig_ver is not None:
+        tile_vers = [(v, hdr) for hdr in tile_headers if (v := _parse_data_version_tuple(hdr)) is not None]
+        if tile_vers:
+            best_ver, best_hdr = min(tile_vers, key=lambda kv: kv[0])
+            if orig_ver > best_ver:
+                out[0xE0:0x120] = best_hdr[0xE0:0x120]
     if len(rebuilt) > end - MMAIN_LEVEL_OFF:
         raise ValueError("rebuilt MMAIN001.DAT level table exceeds original slot")
     out[MMAIN_LEVEL_OFF : MMAIN_LEVEL_OFF + len(rebuilt)] = rebuilt
@@ -238,8 +272,8 @@ def rebuild_cmp_lst(kept_cmp_names: list[str]) -> bytes:
     parts = []
     for name in kept_cmp_names:
         logical = name[:-4] if name.lower().endswith(".cmp") else name
-        parts.append(f"\\SystemSD\\REFER001\\{logical}\x00".encode("ascii"))
-    return b"".join(parts)
+        parts.append(f"\\SystemSD\\REFER001\\{logical}".encode("ascii"))
+    return b"\x00".join(parts)
 
 
 @dataclass
@@ -958,15 +992,22 @@ def run_selftest() -> int:
     else:
         raise AssertionError("FAIL neg_bad_country")
 
-    # 5: MMAIN rebuild sums counts cleanly
-    t_pt = _synthetic_tile_hdr({2: 10, 1: 100})
+    # 5: MMAIN rebuild sums counts cleanly & clamps newer DATA VERSION to tile header
+    t_pt = bytearray(_synthetic_tile_hdr({2: 10, 1: 100}))
+    t_pt[0xE0:0x120] = "DATA VERSION 18/02/05/01".encode("utf-16-be").ljust(0x40, b"\x00")
     t_de = _synthetic_tile_hdr({2: 50, 1: 500})
-    t_lev = _synthetic_tile_hdr({2: 3, 1: 7})
-    m_orig = _synthetic_tile_hdr({2: 63, 1: 607})
-    m_new = rebuild_mmain(m_orig, [t_pt, t_lev])
+    t_lev = bytearray(_synthetic_tile_hdr({2: 3, 1: 7}))
+    t_lev[0xE0:0x120] = "DATA VERSION 18/02/05/01".encode("utf-16-be").ljust(0x40, b"\x00")
+    m_orig = bytearray(_synthetic_tile_hdr({2: 63, 1: 607}))
+    m_orig[0xE0:0x120] = "DATA VERSION 26/02/05/01".encode("utf-16-be").ljust(0x40, b"\x00")
+    m_new = rebuild_mmain(bytes(m_orig), [bytes(t_pt), bytes(t_lev)])
     secs, _ = _walk_level_table(m_new)
     got_counts = {e[0]: struct.unpack_from(">H", e, 2)[0] for e in secs[0][1]}
     check("mmain_sum", got_counts == {2: 13, 1: 107}, str(got_counts))
+    check("mmain_date_clamped", _parse_data_version_tuple(m_new) == (18, 2, 5, 1), str(_parse_data_version_tuple(m_new)))
+    t_pt = bytes(t_pt)
+    t_lev = bytes(t_lev)
+    m_orig = bytes(m_orig)
 
     # 6-11: End-to-end synthetic 2-partition QY8 pack + readback verification
     with tempfile.TemporaryDirectory() as td:
@@ -1041,7 +1082,7 @@ def run_selftest() -> int:
             sp_names = [e["name"].upper() for e in out_sd.list_dir(out_sd.find_entry("SPEECH")["cluster"])]
             check("out_speech_pt_only", sp_names == ["PT"], str(sp_names))
             cmp_raw = out_sd.read_file("CMP.LST")
-            check("out_cmp_lst", cmp_raw == b"\\SystemSD\\REFER001\\ADDRE027.DAT\x00", repr(cmp_raw))
+            check("out_cmp_lst", cmp_raw == b"\\SystemSD\\REFER001\\ADDRE027.DAT", repr(cmp_raw))
             dr_tree = drstr.parse(out_sd.read_file("DRSTR001.DAT"))
             check("out_drstr_valid", dr_tree["node_count"] == 4, str(dr_tree["node_count"]))
             # Check relocated P1 exFAT payload matches

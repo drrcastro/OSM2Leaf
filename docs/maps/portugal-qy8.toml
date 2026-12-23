@@ -35,7 +35,10 @@ ev = false               # osm2clarion build_ev.py writes X08-02 only; QY8 keeps
 cameras = true
 frway = false            # osm2clarion build_frway.py writes X08-02 only; QY8 keeps factory FRWAY
 map_icons = true
-map_year = 26
+# Do NOT override map_year above the unit's SMD date: on QY8, NK2:Navi.exe
+# ChkVolDate (0x4989f8) rejects MMAIN001.DAT DATA VERSION newer than the unit
+# SMD with OBJ_DiscRefuse(8) -> "Map data read error (4)". Keep the base card's
+# DATA VERSION (18/02/05/01 on the 2018 EUR card).
 background = "green,water,built,rail,sites,borders,names"
 background_level6 = true
 background_border = true
