@@ -298,8 +298,9 @@ def _drstr_listing(node: TreeNode) -> list[tuple[str, bool, int]]:
         if ch.name in DRSTR_SKIP:
             continue
         rows.append((ch.name, ch.is_dir, ch.logical_size))
-    # Match factory VER_INFO hoisting rule from osm2clarion/tools/make_drstr.py
-    rows.sort(key=lambda r: r[0] != "VER_INFO")
+    # Preserve exact child order so subdirectory listing matches the BFS
+    # directory record array (NK2:Navi.exe 0x49743c + 0x4967cc assigns dir_ids
+    # sequentially from child entries and attaches records by index).
     return rows
 
 
@@ -348,7 +349,38 @@ def rebuild_drstr(root_node: TreeNode) -> bytes:
             out.extend(
                 struct.pack("<20sHHII", _drstr_name_field(name), 0, 2 if is_dir else 0, 0, size)
             )
-    return bytes(out)
+    raw = bytes(out)
+    verify_drstr_bfs_order(raw)
+    return raw
+
+
+def verify_drstr_bfs_order(raw: bytes) -> None:
+    """Verify DRSTR001.DAT matches NK2:Navi.exe's sequential BFS dir_id assignment.
+
+    Simulates ``0x49743c`` + ``0x4967cc``: ``dir_id``s are assigned in the order
+    subdirectories appear in parent child listings, and directory records are
+    then loaded by sequential index ``dir_id``.
+    """
+    parsed = drstr.parse(raw)
+    nodes = parsed["nodes"]
+    assigned: list[tuple[int, str, int]] = [(1, "/", 1)]
+    for idx, node in enumerate(nodes):
+        if idx >= len(assigned):
+            raise ValueError(f"DRSTR001 extra directory record idx={idx} name={node['name']!r}")
+        aid, aname, apar = assigned[idx]
+        if node["name"] != aname or node["parent"] != apar - 1:
+            raise ValueError(
+                f"DRSTR001 BFS mismatch at idx={idx}: "
+                f"record=({node['name']!r}, parent={node['parent']}) != "
+                f"assigned=({aname!r}, parent={apar - 1})"
+            )
+        for ent in node["entries"]:
+            if ent["type"] == 2:
+                assigned.append((len(assigned) + 1, ent["name"], aid))
+    if len(assigned) != len(nodes):
+        raise ValueError(
+            f"DRSTR001 directory count mismatch: assigned={len(assigned)} != records={len(nodes)}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1083,8 +1115,23 @@ def run_selftest() -> int:
             check("out_speech_pt_only", sp_names == ["PT"], str(sp_names))
             cmp_raw = out_sd.read_file("CMP.LST")
             check("out_cmp_lst", cmp_raw == b"\\SystemSD\\REFER001\\ADDRE027.DAT", repr(cmp_raw))
-            dr_tree = drstr.parse(out_sd.read_file("DRSTR001.DAT"))
+            dr_bytes = out_sd.read_file("DRSTR001.DAT")
+            dr_tree = drstr.parse(dr_bytes)
             check("out_drstr_valid", dr_tree["node_count"] == 4, str(dr_tree["node_count"]))
+            verify_drstr_bfs_order(dr_bytes)
+            check("out_drstr_bfs_order", True)
+            dr_bad = bytearray(dr_bytes)
+            root_off = dr_tree["nodes"][0]["listing_offset"]
+            e0 = bytes(dr_bad[root_off : root_off + DRSTR_CHILD_REC])
+            e1 = bytes(dr_bad[root_off + DRSTR_CHILD_REC : root_off + 2 * DRSTR_CHILD_REC])
+            dr_bad[root_off : root_off + DRSTR_CHILD_REC] = e1
+            dr_bad[root_off + DRSTR_CHILD_REC : root_off + 2 * DRSTR_CHILD_REC] = e0
+            try:
+                verify_drstr_bfs_order(bytes(dr_bad))
+            except ValueError:
+                check("neg_drstr_misaligned", True)
+            else:
+                check("neg_drstr_misaligned", False, "expected ValueError on swapped root dirs")
             # Check relocated P1 exFAT payload matches
             out_sd.fh.seek(out_sd.partitions[1]["byte_offset"])
             p1_back = out_sd.fh.read(p1_sectors * SECTOR)

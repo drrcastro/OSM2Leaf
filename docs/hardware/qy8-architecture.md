@@ -172,6 +172,21 @@ Verified in `EXP-2026-12-23-Q2.2-mmain-date-error4.md`:
   above the unit's SMD year; `tools/qy8_map_pack.py` clamps `MMAIN001.DAT`
   `DATA VERSION` down to the kept tile header automatically.
 
+### `DRSTR001.DAT` BFS / Child-Order Invariant (`C-0240`–`C-0243`)
+
+Verified in `EXP-2026-12-23-Q2.2-drstr-bfs-order-black-map.md`:
+
+- **`NK2:Navi.exe` (`0x49743c..0x4975ac`, `0x4967cc`):** assigns sequential
+  `dir_id`s (`2, 3, ...`) strictly in the order subdirectories (`type == 2`)
+  appear inside each parent's child listing, then attaches directory record
+  `#(r6 + 1)` to `g_dir_table[r6]` **by index alone** without comparing names.
+- **Consequence:** child listings must match the BFS directory record array
+  exactly. Hoisting `VER_INFO` in root's child listing alone shifted 12
+  top-level directories off by `+1` (`MAPAL001` → `OBJCT001`), producing a
+  completely black map with zero error messages while root `MMAIN001.DAT` still
+  passed `ChkVolDate`. `tools/qy8_map_pack.py` preserves exact BFS order and
+  validates every built index via `verify_drstr_bfs_order()`.
+
 ## Verified Emulator Boot Baseline (`leaf-hu-emulator v0.2.1`, WSL2)
 
 Reproduced inside WSL2 Ubuntu 24.04 (`glibc 2.39`, `DISPLAY=:0`) using
