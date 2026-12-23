@@ -117,10 +117,10 @@ Reproduced with `tools/qy8_sd.py` (`EXP-2026-12-22-Q2.1-sd-census.md`,
 | Property | 2018 Stock (`GEURX-30-106-100`) | 2017 Reference (`GEURX-30-105-100`) |
 | --- | --- | --- |
 | Raw image size | `16,039,018,496` B (14.94 GiB) | `16,039,018,496` B (14.94 GiB) |
-| LBA 1 (`0x200`) | `CLARION ID` | `CLARION ID` |
+| LBA 1 (`0x200`) | `CLARION ID` shadow MBR (bytes `446..511` match `LBA 0`, `C-0220`/`C-0222`) | `CLARION ID` shadow MBR (lists both `P0` and `P1`, `C-0222`) |
 | Pre-partition `NK3` (`0x02000000`) | `G318ENNI.120` (`470-6261-43`, `0x88c864` B, ARM XIP `0x01c2`, 22 modules) | Same (`G318ENNI.120`, 22 modules) |
 | MBR Partition 0 (FAT32) | Type `0x0c`, LBA `888833` (`0x1b200200`), 29,855,744 sectors, 64 KiB clusters | Type `0x0c`, LBA `888833` (`0x1b200200`), 29,630,464 sectors, 64 KiB clusters |
-| MBR Partition 1 | Type `0x0c`, LBA `30744577` (`0x3aa400200`), 532,480 sectors (`exFAT`, 272.6 MB) | Absent |
+| MBR Partition 1 | Type `0x0c`, LBA `30744577` (`0x3aa400200`), 532,480 sectors (`exFAT`, 272.6 MB) | Absent in LBA 0 (present in LBA 1: LBA `30519297`, 757,760 sectors) |
 | `VER_INFO/DB_INFO.TXT` | `GEURX-30-106-100` \| `0100` \| `18-04` \| `485365201-004` \| `201800000` | `GEURX-30-105-100` \| `0100` \| `17-33` \| `485342301-033` \| `201700000` |
 | Tile header (`B28R070R.DAT`) | `CLARION` / `ZENRIN` / `CLA-NAVI06-01` / `X08-03-00` / `18/02/05/01` | `CLARION` / `ZENRIN` / `CLA-NAVI06-01` / `X08-03-00` / `17/09/01/01` |
 | Filesystem census | 102 dirs / 14,830 files / 14,443,884,249 B (13.45 GiB) | 102 dirs / 14,850 files / 14,296,786,697 B (13.31 GiB) |
@@ -133,6 +133,26 @@ Reproduced with `tools/qy8_sd.py` (`EXP-2026-12-22-Q2.1-sd-census.md`,
 Notable `NK3` (`G318ENNI.120`) modules include `wininet.dll`, `urlmon.dll`,
 `libeay32.dll`, `ssleay32.dll`, `zlib.dll`, `CarPlay.exe`, `AirPlay.dll`, and
 `AndroidAuto.exe`.
+
+### LBA 1 (`CLARION ID`) Shadow MBR & Write-Guard
+
+Verified in `EXP-2026-12-23-Q2.2-clarion-id-mbr-fix.md` (`C-0220`–`C-0224`):
+
+- **`NK1:SDHC.dll` `SDHC_ReadSector` (`0xefa298e8..0xefa299a8`):** on sector-0
+  reads, the driver reads `LBA 1`, checks `memcmp(LBA1, "CLARION ID", 10) == 0`
+  (no checksum; `NK1:commondll.dll` `0x40264b68` likewise checks only
+  `"CLARION ID\0"`), caches `FAT32_LBA = u32le(LBA1[0x1c6:0x1ca])` (`[sl, #0x74]`)
+  and `TexFAT_LBA = u32le(LBA1[0x1d6:0x1da])` (`[sl, #0x78]`), and copies `LBA 1`
+  over the caller's `LBA 0` buffer.
+- **`NK1:SDHC.dll` `SDHC_WriteSector` (`0xefa29c80..0xefa29ca4`):** write-protects
+  `[FAT32_LBA, TexFAT_LBA)` while allowing writes at `>= TexFAT_LBA`.
+- **`NK1:SDHC.dll` `CSD` parsing (`0xefa2b254..0xefa2b2cc`):** standard SDHC
+  v2/v1 (`(C_SIZE + 1) << 10` sectors for v2) with no 14 GiB card-size floor.
+- **Tooling requirement:** any SD repacker (such as `tools/qy8_map_pack.py`)
+  must mirror `LBA 0[446:512]` into `LBA 1[446:512]` while keeping
+  `LBA 1[0:446]` intact. Editing `LBA 0` alone leaves WinCE `mspart.dll` reading
+  stale factory offsets. Verified on the `4.71 GiB` Portugal-only image (`P1`
+  relocated to `LBA 9,338,881`) via `qemu-clarion --dbgprint`.
 
 ## Verified Emulator Boot Baseline (`leaf-hu-emulator v0.2.1`, WSL2)
 
@@ -153,8 +173,11 @@ Reproduced inside WSL2 Ubuntu 24.04 (`glibc 2.39`, `DISPLAY=:0`) using
   `AntitheftUnlock(3)`, `FailsafeEXE`, and `GetNissanMCNCarType`, and
   completes the `clarion-dispmicom` handshake (`QEMUDISP001`) by ~15.0 virtual
   seconds.
-- NOR + stock 2018 SD clears `[ERROR]UP-00000300`/`ErrorNK1(20)` but loops on
-  `qemu-clarion: power cycle; restarting QEMU` (to be isolated ahead of `Q2.2`).
+- NOR + stock 2018 SD over slow `/mnt/c/` 9p I/O triggered
+  `qemu-clarion: power cycle; restarting QEMU`; staging SD images on WSL2 ext4
+  resolves the loop (`C-0098`–`C-0099`), and `qemu-clarion --dbgprint` confirms
+  full `Part00`/`Part01` mount and dismount on both `14.94 GiB` and `4.71 GiB`
+  images (`C-0107`, `C-0223`).
 
 ## Verified WinCE LZX Compression & Registry Hives (`Q1.2`)
 
@@ -207,3 +230,5 @@ Reproduced with `tools/qy8_nor.py strings` and read-only `cws_sys.py`
 - ARM XIP decompression & hive inventory (`Q1.2`): **VERIFIED** (`EXP-2026-12-22-Q1.2-arm-lzx-hives.md`, `C-0041`–`C-0048`).
 - 2018 ZE1 stock SD card census (`Q2.1`): **VERIFIED** (`EXP-2026-12-22-Q2.1-sd-census.md`, `C-0071`–`C-0079`).
 - BT DUN / telematics / traffic inventory (`Q3.1`): **VERIFIED** (`EXP-2026-12-22-Q3.1-btdun-telema-traffic.md`, `C-0111`–`C-0118`).
+- Portugal OSM `X08-03-00` card & compact country-selectable packer (`Q2.2`): **VERIFIED** (`EXP-2026-12-22-Q2.2-portugal-osm-card.md`, `EXP-2026-12-23-Q2.2-clarion-id-mbr-fix.md`, `C-0091`–`C-0108`, `C-0220`–`C-0224`).
+- ARM BT DUN 5-site patch, `TR` traffic protocol, traffic bridge, and `qy8patch` (`Q3.2`–`Q3.3`): **VERIFIED** (`EXP-2026-12-22-Q3.2-btdun-arm-traffic-proto.md`, `EXP-2026-12-22-Q3.3-traffic-bridge.md`, `C-0141`–`C-0154`, `C-0171`–`C-0178`).
