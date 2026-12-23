@@ -11,6 +11,7 @@ External community repositories and references used by this QY8 research fork.
 | [developerfromjokela/leafsdtools](https://github.com/developerfromjokela/leafsdtools) | SD-card toolbox for QY8xxx / QY7xxx: `Read NAND` (64 MiB NOR on QY8), `SRAM`, `VFlash`, `CONF BACKUP`, `UNDO RESET`, `DISABLE IMMO`. |
 | [developerfromjokela/leafsdtools_companion](https://github.com/developerfromjokela/leafsdtools_companion) | Companion desktop utility for flashing LeafSDTools images and managing card backups. |
 | [LeafSDTools SD Card Compatibility Table](https://github.com/developerfromjokela/leafsdtools/wiki/SD-Card-Compatibility-table) | User-reported SD cards known to boot LeafSDTools in Clarion head units. |
+| [KIWI-W v1.22 Format Specification (Archive.org)](https://web.archive.org/web/20060613191010/https://kiwi-w.mapmaster.co.jp/documents_eng.html) | Historical ISO physical storage specification (May 2000) underlying Clarion navigation card structures (2048 B sectors with 256 B logical sub-sectors, 2-byte word displacements, distribution headers, routing and drawing parameter frames). |
 
 ## Upstream Lineage
 

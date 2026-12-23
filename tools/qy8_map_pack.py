@@ -170,6 +170,60 @@ def select_map_tiles(available_names: list[str], countries: list[CountrySpec]) -
     return kept
 
 
+def house_cell_box(name: str) -> tuple[float, float, float, float]:
+    """Return ``(lat_min, lat_max, lon_min, lon_max)`` for a ``HOUSE001/B*.DAT`` file.
+
+    Format: ``B<my:2x><r:1x><1024-mx:3x><c:1x>.DAT`` (level-2 parcel, 7.5' x 5').
+    """
+    up = name.upper()
+    if len(up) != 12 or not up.startswith("B") or not up.endswith(".DAT"):
+        raise ValueError(f"invalid HOUSE001 filename: {name!r}")
+    my = int(up[1:3], 16)
+    r = int(up[3:4], 16)
+    mx = 1024 - int(up[4:7], 16)
+    c = int(up[7:8], 16)
+    if not (0 <= r < 8 and 0 <= c < 8):
+        raise ValueError(f"out-of-range HOUSE001 subcell: {name!r}")
+    lon_min = mx - 924 + c / 8.0
+    lat_min = (my + r / 8.0) / 1.5
+    return (lat_min, lat_min + 1.0 / 12.0, lon_min, lon_min + 1.0 / 8.0)
+
+
+def select_house_files(available_names: list[str], countries: list[CountrySpec]) -> list[str]:
+    kept: list[str] = []
+    for name in sorted(available_names):
+        try:
+            hbox = house_cell_box(name)
+        except ValueError:
+            continue
+        if any(tile_intersects_bbox(hbox, c.bbox) for c in countries):
+            kept.append(name)
+    return kept
+
+
+def _scan_overlay(overlay_dir: Path | None) -> dict[str, dict[str, Path]]:
+    """Map UPPER_DIRNAME -> {UPPER_FILENAME: Path} for supported overlay folders."""
+    out: dict[str, dict[str, Path]] = {}
+    if overlay_dir is None:
+        return out
+    for sub in ("MAPAL001", "REFER001", "REFER002", "HOUSE001"):
+        p = overlay_dir / sub
+        if p.is_dir():
+            files = {ch.name.upper(): ch for ch in sorted(p.iterdir()) if ch.is_file()}
+            if files:
+                out[sub] = files
+    return out
+
+
+def _iter_host_file(path: Path) -> Iterator[bytes]:
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(COPY_CHUNK)
+            if not chunk:
+                break
+            yield chunk
+
+
 def should_keep_refer_file(name: str, ordinals: set[int]) -> bool:
     up = name.upper()
     if up in REFER_GLOBAL_PREFIXES or any(up.startswith(p + ".") for p in REFER_GLOBAL_PREFIXES):
@@ -220,8 +274,16 @@ def _parse_data_version_tuple(hdr: bytes) -> tuple[int, ...] | None:
         return None
 
 
-def rebuild_mmain(orig_mmain: bytes, tile_headers: list[bytes]) -> bytes:
+def rebuild_mmain(
+    orig_mmain: bytes,
+    tile_headers: list[bytes],
+    *,
+    house_count: int | None = None,
+) -> bytes:
     """Sum level-table counts across kept tiles + LEV3456R.DAT into MMAIN001.DAT.
+
+    When ``house_count`` is provided, updates section ``5`` level ``0`` to match
+    the number of ``HOUSE001/*.DAT`` files on the packed card.
 
     Also clamps ``DATA VERSION`` (``0xe0..0x120``) down to the kept tile header
     when ``orig_mmain`` carries a newer stamp (e.g. ``26/...`` over stock
@@ -245,7 +307,9 @@ def rebuild_mmain(orig_mmain: bytes, tile_headers: list[bytes]) -> bytes:
         sid_present = any(k[0] == sid for k in totals)
         for e in ents:
             level, typ = e[0], e[1]
-            if not sid_present:
+            if sid == 5 and level == 0 and house_count is not None:
+                cnt = house_count
+            elif not sid_present:
                 cnt = struct.unpack_from(">H", e, 2)[0]
             else:
                 _, cnt = totals.get((sid, level), (typ, 0))
@@ -696,6 +760,30 @@ def _dir_bytes(src: qy8_sd.Fat32Image, clus: int) -> int:
     return total
 
 
+def _merge_dir_with_overlay(
+    src_entries: list[dict],
+    overlay_files: dict[str, Path],
+) -> list[dict]:
+    """Combine source FAT entries with overlay host files (overlay overrides by name)."""
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for e in src_entries:
+        if e["is_dir"]:
+            merged.append(e)
+            continue
+        up = e["name"].upper()
+        seen.add(up)
+        if up in overlay_files:
+            hp = overlay_files[up]
+            merged.append({"name": hp.name, "is_dir": False, "size": hp.stat().st_size, "host_path": hp})
+        else:
+            merged.append(e)
+    for up, hp in sorted(overlay_files.items()):
+        if up not in seen:
+            merged.append({"name": hp.name, "is_dir": False, "size": hp.stat().st_size, "host_path": hp})
+    return merged
+
+
 def build_plan(
     src: qy8_sd.Fat32Image,
     countries: list[CountrySpec],
@@ -703,25 +791,51 @@ def build_plan(
     *,
     no_traffic: bool = False,
     no_3d: bool = False,
+    overlay_dir: Path | None = None,
 ) -> dict:
     root_entries = src.list_dir(src.bpb["root_clus"])
     root_map = {e["name"].upper(): e for e in root_entries}
     ordinals = {c.ordinal for c in countries}
+    overlay = _scan_overlay(overlay_dir)
 
     mapal_ent = root_map.get("MAPAL001")
     if not mapal_ent:
         raise ValueError("source image missing MAPAL001/")
     mapal_all = src.list_dir(mapal_ent["cluster"])
-    kept_tiles = select_map_tiles([e["name"] for e in mapal_all if not e["is_dir"]], countries)
-    kept_tile_set = {n.upper() for n in kept_tiles}
+    kept_tile_names = set(
+        n.upper() for n in select_map_tiles([e["name"] for e in mapal_all if not e["is_dir"]], countries)
+    )
+    mapal_entries = _merge_dir_with_overlay(
+        [e for e in mapal_all if e["name"].upper() in kept_tile_names],
+        overlay.get("MAPAL001", {}),
+    )
+    kept_tiles = sorted(e["name"] for e in mapal_entries if not e["is_dir"])
 
     refer_ent = root_map.get("REFER001")
     if not refer_ent:
         raise ValueError("source image missing REFER001/")
     refer_all = src.list_dir(refer_ent["cluster"])
-    kept_refer = [
-        e for e in refer_all if not e["is_dir"] and should_keep_refer_file(e["name"], ordinals)
-    ]
+    kept_refer = _merge_dir_with_overlay(
+        [e for e in refer_all if not e["is_dir"] and should_keep_refer_file(e["name"], ordinals)],
+        overlay.get("REFER001", {}),
+    )
+
+    refer2_entries: list[dict] = []
+    if "REFER002" in root_map:
+        r2_all = src.list_dir(root_map["REFER002"]["cluster"])
+        refer2_entries = _merge_dir_with_overlay(r2_all, overlay.get("REFER002", {}))
+
+    house_entries: list[dict] = []
+    if "HOUSE001" in root_map:
+        h_all = src.list_dir(root_map["HOUSE001"]["cluster"])
+        kept_h_names = set(
+            n.upper() for n in select_house_files([e["name"] for e in h_all if not e["is_dir"]], countries)
+        )
+        house_entries = _merge_dir_with_overlay(
+            [e for e in h_all if e["name"].upper() in kept_h_names],
+            overlay.get("HOUSE001", {}),
+        )
+        house_entries.sort(key=lambda x: x["name"].upper())
 
     kept_speech: list[dict] = []
     if "SPEECH" in root_map and speech_dirs:
@@ -738,13 +852,25 @@ def build_plan(
         if up in ("SYSTEM VOLUME INFORMATION", "DRSTR001.DAT", "CMP.LST", "MMAIN001.DAT"):
             continue
         if up == "MAPAL001":
-            sz = sum(x["size"] for x in mapal_all if x["name"].upper() in kept_tile_set)
+            sz = sum(x["size"] for x in mapal_entries)
             breakdown["MAPAL001"] = sz
             total_bytes += sz
             kept_root_items.append(e)
         elif up == "REFER001":
             sz = sum(x["size"] for x in kept_refer)
             breakdown["REFER001"] = sz
+            total_bytes += sz
+            kept_root_items.append(e)
+        elif up == "REFER002":
+            sz = sum(x["size"] for x in refer2_entries if not x["is_dir"])
+            breakdown["REFER002"] = sz
+            total_bytes += sz
+            kept_root_items.append(e)
+        elif up == "HOUSE001":
+            if no_3d and not overlay.get("HOUSE001"):
+                continue
+            sz = sum(x["size"] for x in house_entries)
+            breakdown["HOUSE001"] = sz
             total_bytes += sz
             kept_root_items.append(e)
         elif up == "SPEECH":
@@ -755,7 +881,7 @@ def build_plan(
                 kept_root_items.append(e)
         elif up == "TFTBL001" and no_traffic:
             continue
-        elif up in ("OBJCT001", "HOUSE001") and no_3d:
+        elif up == "OBJCT001" and no_3d:
             continue
         else:
             sz = _dir_bytes(src, e["cluster"]) if e["is_dir"] else e["size"]
@@ -763,19 +889,22 @@ def build_plan(
             total_bytes += sz
             kept_root_items.append(e)
 
-    total_bytes += 2 * 1024 * 1024  # headroom for rebuilt MMAIN/CMP.LST/DRSTR + dir entries
+    total_bytes += 4 * 1024 * 1024  # headroom for rebuilt MMAIN/CMP.LST/DRSTR + dir entries
     return {
         "countries": [c.code for c in countries],
         "ordinals": sorted(ordinals),
-        "kept_tiles": sorted(kept_tiles),
+        "kept_tiles": kept_tiles,
         "kept_refer_count": len(kept_refer),
         "kept_refer_names": [e["name"] for e in kept_refer],
+        "kept_house_count": len(house_entries),
         "kept_speech_dirs": sorted(e["name"] for e in kept_speech),
         "total_data_bytes": total_bytes,
         "breakdown": breakdown,
         "root_entries": kept_root_items,
-        "mapal_entries": [e for e in mapal_all if e["name"].upper() in kept_tile_set],
+        "mapal_entries": mapal_entries,
         "refer_entries": kept_refer,
+        "refer2_entries": refer2_entries,
+        "house_entries": house_entries,
         "speech_entries": kept_speech,
     }
 
@@ -799,6 +928,20 @@ def _copy_dir_recursive(
     return TreeNode(name="", is_dir=True, children=children)
 
 
+def _entry_chunks(src: qy8_sd.Fat32Image, entry: dict) -> Iterator[bytes]:
+    if "host_path" in entry:
+        return _iter_host_file(entry["host_path"])
+    return _iter_src_file(src, entry["cluster"], entry["size"])
+
+
+def _entry_head(src: qy8_sd.Fat32Image, entry: dict, n: int) -> bytes:
+    if "host_path" in entry:
+        with entry["host_path"].open("rb") as fh:
+            return fh.read(n)
+    src.fh.seek(src.bpb["data_offset"] + (entry["cluster"] - 2) * src.bpb["cluster_bytes"])
+    return src.fh.read(min(n, entry["size"]))
+
+
 def pack_image(
     src_path: Path,
     out_path: Path,
@@ -807,6 +950,7 @@ def pack_image(
     *,
     no_traffic: bool = False,
     no_3d: bool = False,
+    overlay_dir: Path | None = None,
     free_mb: int = DEFAULT_FREE_MB,
     min_clusters: int = FAT32_MIN_CLUSTERS,
     align_sectors: int = ALIGN_SECTORS,
@@ -815,7 +959,14 @@ def pack_image(
         if src.p0["byte_offset"] % SECTOR != 0:
             raise ValueError("P0 is not sector-aligned")
         p0_lba = src.p0["lba_start"]
-        plan = build_plan(src, countries, speech_dirs, no_traffic=no_traffic, no_3d=no_3d)
+        plan = build_plan(
+            src,
+            countries,
+            speech_dirs,
+            no_traffic=no_traffic,
+            no_3d=no_3d,
+            overlay_dir=overlay_dir,
+        )
         geom = _choose_fat32_geometry(
             plan["total_data_bytes"],
             free_mb * 1024 * 1024,
@@ -852,6 +1003,7 @@ def pack_image(
 
             kept_tile_headers: list[bytes] = []
             kept_cmp_names: list[str] = []
+            house_written: int | None = None
 
             for e in plan["root_entries"]:
                 up = e["name"].upper()
@@ -859,11 +1011,8 @@ def pack_image(
                     dst_dir = builder.mkdir(builder.root_clus, e["name"])
                     kids: list[TreeNode] = []
                     for te in plan["mapal_entries"]:
-                        src.fh.seek(src.bpb["data_offset"] + (te["cluster"] - 2) * src.bpb["cluster_bytes"])
-                        kept_tile_headers.append(src.fh.read(0x400))
-                        sz = builder.add_file_stream(
-                            dst_dir, te["name"], _iter_src_file(src, te["cluster"], te["size"])
-                        )
+                        kept_tile_headers.append(_entry_head(src, te, 0x400))
+                        sz = builder.add_file_stream(dst_dir, te["name"], _entry_chunks(src, te))
                         kids.append(TreeNode(name=te["name"], is_dir=False, logical_size=sz))
                     root_children.append(TreeNode(name=e["name"], is_dir=True, children=kids))
                 elif up == "REFER001":
@@ -871,14 +1020,12 @@ def pack_image(
                     ind_sizes: dict[str, int] = {}
                     for re_ent in plan["refer_entries"]:
                         if re_ent["name"].lower().endswith(".ind"):
-                            raw_ind = src.read_chain(re_ent["cluster"], min(re_ent["size"], 16))
+                            raw_ind = _entry_head(src, re_ent, 16)
                             if len(raw_ind) >= 4:
                                 ind_sizes[re_ent["name"][:-4].upper()] = struct.unpack_from("<I", raw_ind, 0)[0]
                     kids = []
                     for re_ent in plan["refer_entries"]:
-                        sz = builder.add_file_stream(
-                            dst_dir, re_ent["name"], _iter_src_file(src, re_ent["cluster"], re_ent["size"])
-                        )
+                        sz = builder.add_file_stream(dst_dir, re_ent["name"], _entry_chunks(src, re_ent))
                         low = re_ent["name"].lower()
                         if low.endswith(".ind"):
                             continue
@@ -889,6 +1036,23 @@ def pack_image(
                             kids.append(TreeNode(name=logical, is_dir=False, logical_size=lsz))
                         else:
                             kids.append(TreeNode(name=re_ent["name"], is_dir=False, logical_size=sz))
+                    root_children.append(TreeNode(name=e["name"], is_dir=True, children=kids))
+                elif up == "REFER002":
+                    dst_dir = builder.mkdir(builder.root_clus, e["name"])
+                    kids = []
+                    for r2_ent in plan["refer2_entries"]:
+                        if r2_ent["is_dir"]:
+                            continue
+                        sz = builder.add_file_stream(dst_dir, r2_ent["name"], _entry_chunks(src, r2_ent))
+                        kids.append(TreeNode(name=r2_ent["name"], is_dir=False, logical_size=sz))
+                    root_children.append(TreeNode(name=e["name"], is_dir=True, children=kids))
+                elif up == "HOUSE001":
+                    dst_dir = builder.mkdir(builder.root_clus, e["name"])
+                    kids = []
+                    for he in plan["house_entries"]:
+                        sz = builder.add_file_stream(dst_dir, he["name"], _entry_chunks(src, he))
+                        kids.append(TreeNode(name=he["name"], is_dir=False, logical_size=sz))
+                    house_written = len(kids)
                     root_children.append(TreeNode(name=e["name"], is_dir=True, children=kids))
                 elif up == "SPEECH":
                     dst_dir = builder.mkdir(builder.root_clus, e["name"])
@@ -920,7 +1084,7 @@ def pack_image(
             orig_mmain = src.read_file("MMAIN001.DAT")
             if orig_mmain is None:
                 raise ValueError("source image missing MMAIN001.DAT")
-            mmain_bytes = rebuild_mmain(orig_mmain, kept_tile_headers)
+            mmain_bytes = rebuild_mmain(orig_mmain, kept_tile_headers, house_count=house_written)
             builder.add_file_bytes(builder.root_clus, "MMAIN001.DAT", mmain_bytes)
             root_children.append(TreeNode(name="MMAIN001.DAT", is_dir=False, logical_size=len(mmain_bytes)))
 
@@ -976,6 +1140,7 @@ def pack_image(
             "p1_lba": p1_lba_new if p1_info is not None else None,
             "kept_tiles": plan["kept_tiles"],
             "kept_cmp_count": len(kept_cmp_names),
+            "kept_house_count": house_written or 0,
             "drstr_bytes": len(drstr_bytes),
             "kept_speech_dirs": plan["kept_speech_dirs"],
         }
@@ -1137,6 +1302,35 @@ def run_selftest() -> int:
             p1_back = out_sd.fh.read(p1_sectors * SECTOR)
             check("out_p1_exfat_exact", p1_back == exfat_blob)
 
+        # HOUSE001 bbox filter & overlay test (B3A006E6.DAT = Lisbon ~38.7N, -9.2W)
+        pt_hb = house_cell_box("B3A006E6.DAT")
+        check("house_box_pt", 38.6 < pt_hb[0] < 38.8 and -9.3 < pt_hb[2] < -9.1, str(pt_hb))
+        check(
+            "house_filter_pt",
+            select_house_files(["B3A006E6.DAT", "B48004A0.DAT", "BAD.DAT"], pt) == ["B3A006E6.DAT"],
+        )
+        m_h = bytearray(m_orig)
+        struct.pack_into(">H", m_h, MMAIN_LEVEL_OFF, 2)
+        m_h[MMAIN_LEVEL_OFF + 2 : MMAIN_LEVEL_OFF + 16] = struct.pack(">BB BBH BB BBH", 1, 1, 1, 0x92, 50, 5, 1, 0, 0x91, 999)
+        m_h2 = rebuild_mmain(bytes(m_h), [bytes(t_pt)], house_count=42)
+        h_secs, _ = _walk_level_table(m_h2)
+        check("mmain_house_count", struct.unpack_from(">H", h_secs[1][1][0], 2)[0] == 42)
+        ov_dir = Path(td) / "overlay"
+        (ov_dir / "REFER001").mkdir(parents=True)
+        (ov_dir / "REFER001" / "ADDRE027.DAT.cmp").write_bytes(b"NEWCMP")
+        (ov_dir / "REFER001" / "ADDRE027.DAT.ind").write_bytes(struct.pack("<IIII", 12345, 6, 1, 0x10000))
+        (ov_dir / "HOUSE001").mkdir(parents=True)
+        (ov_dir / "HOUSE001" / "B38006B7.DAT").write_bytes(b"HOUSE")
+        out_ov = Path(td) / "out_ov.img"
+        ov_res = pack_image(src_img, out_ov, pt, {"PT"}, overlay_dir=ov_dir, free_mb=0, min_clusters=16, align_sectors=8)
+        with qy8_sd.Fat32Image(out_ov) as ov_sd:
+            check("overlay_cmp_replaced", ov_sd.read_file("REFER001/ADDRE027.DAT.cmp") == b"NEWCMP")
+            ov_dr = drstr.parse(ov_sd.read_file("DRSTR001.DAT"))
+            r1_node = next(n for n in ov_dr["nodes"] if n["name"] == "REFER001")
+            a_ent = next(e for e in r1_node["entries"] if e["name"] == "ADDRE027.DAT")
+            check("overlay_ind_size_drstr", a_ent["value"] == 12345, str(a_ent))
+        check("overlay_result_ok", ov_res["kept_cmp_count"] == 1)
+
     print(f"qy8_map_pack selftest: {passed}/{passed} PASS")
     return 0
 
@@ -1158,6 +1352,7 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--speech", default=None, help="Speech dirs (default: selected + BE; use 'none' to drop)")
     p_plan.add_argument("--no-traffic", action="store_true", help="Drop TFTBL001/TFCAT253.DAT (868 MB)")
     p_plan.add_argument("--no-3d", action="store_true", help="Drop OBJCT001/ and HOUSE001/ (~715 MB)")
+    p_plan.add_argument("--overlay", type=Path, default=None, help="Overlay dir with rebuilt MAPAL001/REFER001/REFER002/HOUSE001")
 
     p_pack = sub.add_parser("pack", help="Build a compact QY8 SD card image")
     p_pack.add_argument("src", type=Path)
@@ -1166,6 +1361,7 @@ def main(argv: list[str] | None = None) -> int:
     p_pack.add_argument("--speech", default=None, help="Speech dirs (default: selected + BE; use 'none' to drop)")
     p_pack.add_argument("--no-traffic", action="store_true", help="Drop TFTBL001/TFCAT253.DAT (868 MB)")
     p_pack.add_argument("--no-3d", action="store_true", help="Drop OBJCT001/ and HOUSE001/ (~715 MB)")
+    p_pack.add_argument("--overlay", type=Path, default=None, help="Overlay dir with rebuilt MAPAL001/REFER001/REFER002/HOUSE001")
     p_pack.add_argument("--free-mb", type=int, default=DEFAULT_FREE_MB, help="Free space margin in FAT32 P0 (MiB)")
 
     args = parser.parse_args(argv)
@@ -1179,10 +1375,13 @@ def main(argv: list[str] | None = None) -> int:
         countries = parse_country_codes(args.countries)
         speech_dirs = parse_speech_dirs(args.speech, countries)
         with qy8_sd.Fat32Image(args.src) as src:
-            plan = build_plan(src, countries, speech_dirs, no_traffic=args.no_traffic, no_3d=args.no_3d)
+            plan = build_plan(
+                src, countries, speech_dirs, no_traffic=args.no_traffic, no_3d=args.no_3d, overlay_dir=args.overlay
+            )
         print(f"Countries:     {','.join(plan['countries'])} (ordinals {plan['ordinals']})")
         print(f"Tiles ({len(plan['kept_tiles'])}):     {', '.join(plan['kept_tiles'])}")
         print(f"REFER001:      {plan['kept_refer_count']} files")
+        print(f"HOUSE001:      {plan['kept_house_count']} files")
         print(f"SPEECH:        {', '.join(plan['kept_speech_dirs']) or '(none)'}")
         print(f"Data total:    {plan['total_data_bytes'] / 1e9:.2f} GB ({plan['total_data_bytes']} B)")
         for k, v in sorted(plan["breakdown"].items(), key=lambda kv: -kv[1]):
@@ -1198,6 +1397,7 @@ def main(argv: list[str] | None = None) -> int:
             speech_dirs,
             no_traffic=args.no_traffic,
             no_3d=args.no_3d,
+            overlay_dir=args.overlay,
             free_mb=args.free_mb,
         )
         print(f"Wrote {args.out} ({res['output_bytes']} B, {res['output_bytes'] / (1024**3):.2f} GiB)")
@@ -1207,6 +1407,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"  P1 exFAT: lba={res['p1_lba']}")
         print(f"  Tiles:    {', '.join(res['kept_tiles'])}")
+        print(f"  HOUSE001: {res['kept_house_count']} files")
         print(f"  CMP.LST:  {res['kept_cmp_count']} entries; DRSTR001: {res['drstr_bytes']} B")
         print(f"  SPEECH:   {', '.join(res['kept_speech_dirs']) or '(none)'}")
         return 0

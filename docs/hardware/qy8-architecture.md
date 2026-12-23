@@ -187,6 +187,19 @@ Verified in `EXP-2026-12-23-Q2.2-drstr-bfs-order-black-map.md`:
   passed `ChkVolDate`. `tools/qy8_map_pack.py` preserves exact BFS order and
   validates every built index via `verify_drstr_bfs_order()`.
 
+### `X08-03-00` Extras Subsystems (`REFER001`, `REFER002`, `HOUSE001`)
+
+Verified against stock 2018 Portugal files and rebuilt from 2026 OSM in
+`EXP-2026-12-23-Q2.2-portugal-full-extras.md` (`C-0250`–`C-0255`):
+
+| Subsystem | Path | Key QY8 `X08-03-00` binary details |
+| --- | --- | --- |
+| EV chargers | `REFER002/POINT027.DAT`, `COORD001.DAT` | Uncompressed, `DATA VERSION 18/02/05/02`, slot `7` def (`0x300` B), slot `15` 3-level nearby tree with **26-byte (`0x000d` hw) leaves**, `xw = 0x0800 \| x` (`446/446` stock facs, `445/445` leaves), `w12 = 0x0020` (`412/445`), `w10` plug mask (`0x04` Type 2, `0x08` Schuko, `0x20` CHAdeMO); `COORD001.DAT` entry `20` (bit 26 = ordinal 27 = PT) stores bbox |
+| Motorway exits | `REFER001/FRWAY027.DAT.{cmp,ind}` | `cr=12`, `kw=1`, 18-byte route rows, def tail offsets `df+0x11a` (routes, `2500/blk`) and `df+0x13a` (ramps, `1200/blk`), `xw = 0x0800 \| x` (`3,403/3,403` stock ramps), real tile road-link refs |
+| Postcodes | `REFER001/ZCODE027.DAT.{cmp,ind}` | `cr=12`, `kw=1`, 16-byte ladder records, digit-only keys (no dash, multi-record keys allowed; `148,822` stock keys / `181,826` records) |
+| POIs & settlements | `REFER001/POINT027.DAT.{cmp,ind}` | `kw=2`, `cr=14`, `nlevel=4`, UTF-8, `adm_lang=8` in slot `287` ADM name records; `subcategory_frames` requires 1-byte ASCII trie keys (`narrow_key`); mainland settlements (`cat=31`) and OSM POIs must snap to tile road links (no `0x8000` placeholders) |
+| Level-0 buildings | `HOUSE001/B*.DAT` | UTF-16BE header declaring `X08-03-00` and `DATA VERSION 18/02/05/01`; total file count must match `MMAIN001.DAT` section `5` level `0` |
+
 ## Verified Emulator Boot Baseline (`leaf-hu-emulator v0.2.1`, WSL2)
 
 Reproduced inside WSL2 Ubuntu 24.04 (`glibc 2.39`, `DISPLAY=:0`) using
