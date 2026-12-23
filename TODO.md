@@ -20,8 +20,7 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
 
 ## Priorities
 
-1. **Q2.2** (next): build a Portugal OSM `X08-03-00` map card (`B30R070R`, `B38R070R`) with `albertbm/osm2clarion` on WSL2 ext4 and boot it in `leaf-hu-emulator`.
-2. **Q3.3** (then): prototype `tools/qy8_traffic_bridge.py` (`it-m_gw10/` `TR` `0x0611`/`0x0612`) and test end-to-end in `leaf-hu-emulator` (`master` with `tcu-netdev=tcu`), plus implement `patch/btdun_qy8/` in `leafsdtools_companion`.
+1. **Q4.1** (next): document and prototype secondary QY8 tweaks (startup consent/warnings, regional/UI tweaks, `CWS_SYS` checksum / live `tcu-netdev` traffic capture).
 
 ## Q0 — Hardware, Dumps & Emulator Setup
 
@@ -75,12 +74,13 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Claims: C-0071–C-0090
   - Result: EXP-2026-12-22-Q2.1-sd-census.md; C-0071-C-0079; tools/qy8_sd.py
 
-- [ ] **Q2.2 — Build and validate OSM map card with osm2clarion**
-  - Status: open · Owner: — · Critical: no
+- [x] **Q2.2 — Build and validate OSM map card with osm2clarion**
+  - Status: done · Owner: local/q2.2-portugal-osm-card · Critical: no
   - Depends: Q0.2, Q2.1
   - Goal: Build a test `X08-03-00` map card using `albertbm/osm2clarion`, boot it in `alexpalyan/leaf-hu-emulator` (`clarion-qy8`), and investigate remaining known gaps (e.g., on-screen map version display, region/POI behavior).
   - Done when: Emulator boots the generated card with working map rendering/routing and remaining gaps are documented in an `EXP-*` record.
   - Claims: C-0091–C-0110
+  - Result: EXP-2026-12-22-Q2.2-portugal-osm-card.md; C-0091-C-0099; docs/maps/portugal-qy8.toml
 
 ## Q3 — Live Traffic Data via BT DUN & Telematics
 
@@ -106,8 +106,8 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Claims: C-0141–C-0170
   - Result: EXP-2026-12-22-Q3.2-btdun-arm-traffic-proto.md; C-0141-C-0154
 
-- [ ] **Q3.3 — Prototype BT DUN traffic bridge and test in emulator/car**
-  - Status: open · Owner: — · Critical: no
+- [x] **Q3.3 — Prototype BT DUN traffic bridge and test in emulator/car**
+  - Status: done · Owner: local/q3.3-traffic-bridge · Critical: no
   - Depends: Q0.2, Q3.2
   - Precheck: Verify the Q3.2 protocol spec covers both handshake/error paths and a minimal valid traffic response.
   - Scope: Host-side prototype bridge serving synthetic and live traffic payloads over BT DUN/PPP/serial to `clarion-qy8` (and subsequently to a real unit).
@@ -115,6 +115,7 @@ R-Car, Windows CE, 64 MiB NOR flash, `X08-03-00` / `CLA-NAVI06-01`).
   - Goal: Prove end-to-end live traffic ingestion in `alexpalyan/leaf-hu-emulator` and define a safe vehicle test plan.
   - Done when: Emulator displays injected traffic events from the bridge, verified by an `EXP-*` record.
   - Claims: C-0171–C-0190
+  - Result: EXP-2026-12-22-Q3.3-traffic-bridge.md; C-0171-C-0178; tools/qy8_traffic_bridge.py
 
 ## Q4 — Additional QY8 Enhancements
 
