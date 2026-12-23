@@ -591,24 +591,59 @@ def _probe_python_osmium(py_exe: str) -> bool:
         return False
 
 
+def _candidate_native_backends(
+    app_dir: Path,
+    extra_dirs: list[Path] | None = None,
+    *,
+    is_frozen: bool = False,
+) -> list[tuple[Path, list[Path]]]:
+    """Return ordered ``(osm2clarion_dir, python_candidates)`` pairs to probe."""
+    pairs: list[tuple[Path, list[Path]]] = []
+    seen: set[str] = set()
+
+    def add(o2c_dir: Path) -> None:
+        key = str(o2c_dir)
+        if key in seen:
+            return
+        seen.add(key)
+        pys = [
+            app_dir / "python" / "python.exe",
+            app_dir / "python" / "python",
+            o2c_dir / ".venv" / "bin" / "python",
+            o2c_dir / ".venv" / "Scripts" / "python.exe",
+        ]
+        if not is_frozen:
+            pys.append(Path(sys.executable))
+        pairs.append((o2c_dir, pys))
+
+    # Prefer bundled sibling osm2clarion + embeddable python (installed .exe).
+    add(app_dir / "osm2clarion")
+    if extra_dirs:
+        for d in extra_dirs:
+            add(d)
+    add(app_dir.parent / "osm2clarion")
+    add(Path.home() / "osm2clarion")
+    return pairs
+
+
 def detect_osm2clarion_backend() -> dict:
     """Locate a working native or WSL2 ``osm2clarion`` checkout."""
-    candidates: list[Path] = []
+    is_frozen = bool(getattr(sys, "frozen", False))
+    app_dir = (
+        Path(sys.executable).resolve().parent
+        if is_frozen
+        else Path(__file__).resolve().parent.parent
+    )
+    extra: list[Path] = []
     env_dir = os.environ.get("OSM2CLARION_DIR")
     if env_dir:
-        candidates.append(Path(env_dir))
-    candidates.append(Path(__file__).resolve().parent.parent.parent / "osm2clarion")
-    candidates.append(Path.home() / "osm2clarion")
+        extra.append(Path(env_dir))
 
-    for cand in candidates:
-        build_py = cand / "build.py"
-        if not build_py.is_file():
+    for cand, py_candidates in _candidate_native_backends(
+        app_dir, extra_dirs=extra, is_frozen=is_frozen
+    ):
+        if not (cand / "build.py").is_file():
             continue
-        py_candidates = [
-            cand / ".venv" / "bin" / "python",
-            cand / ".venv" / "Scripts" / "python.exe",
-            Path(sys.executable),
-        ]
         for py in py_candidates:
             if py.is_file() and _probe_python_osmium(str(py)):
                 return {"mode": "native", "dir": str(cand), "python": str(py)}
@@ -1280,10 +1315,19 @@ def run_selftest() -> int:
     vis = sel.filter_visible("sao paulo")
     check("filter_accent_insensitive", vis == {"brazil", "sudeste", "sao-paulo"}, str(vis))
 
-    # 5. win_to_wsl_path conversion.
+    # 5. win_to_wsl_path conversion & bundled backend priority.
     check(
         "win_to_wsl_drive",
         win_to_wsl_path(Path(r"C:\Users\demo\map.img")) == "/mnt/c/Users/demo/map.img",
+    )
+    app_dir = Path(r"C:\Program Files\OSM2Leaf")
+    pairs = _candidate_native_backends(app_dir, is_frozen=True)
+    check(
+        "bundled_backend_first",
+        pairs[0][0] == app_dir / "osm2clarion"
+        and pairs[0][1][0] == app_dir / "python" / "python.exe"
+        and Path(sys.executable) not in pairs[0][1],
+        str(pairs[0]),
     )
 
     # 6. validate_output_path refuses overwriting reference image.

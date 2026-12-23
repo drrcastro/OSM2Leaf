@@ -59,3 +59,38 @@ The `Patch` action expects a working `albertbm/osm2clarion` checkout with its
 - sibling `../osm2clarion` or `~/osm2clarion` (native)
 - `~/osm2clarion` inside WSL2 (auto-detected on Windows; images are staged in
   `/tmp/` on ext4 to avoid `/mnt/c/` 9p I/O stalls)
+
+## Windows Setup Wizard (`OSM2Leaf-Setup.exe`)
+
+For end users who should not have to install Python, `git`, or WSL2, the repo
+includes a self-contained Inno Setup 6 pipeline that produces a single Windows
+installer bundling:
+
+- `OSM2LeafMapBuilder.exe` (PyInstaller GUI + `tools/qy8_map_pack.py`)
+- `python/` — official relocatable Windows Embeddable Python `3.12.10` with
+  pinned `win_amd64` wheels (`osmium==4.3.2`, `shapely==2.2.0`, `numpy==2.5.4`)
+- `osm2clarion/` — pinned commit `127b8a17c68a1d57044916b729c8e041ae9ba809`
+  patched via `tools/patch_osm2clarion.py` for native Windows compatibility
+  (`cardcopy.py`, `bg_osm.py`, `house_encode.py`, `doctor.py`) and QY8
+  `X08-03` (`addre_io.py`, `lev_roads.py`, `C-0093`)
+
+When launched from the installed folder, `OSM2LeafMapBuilder.exe` detects the
+bundled sibling `osm2clarion/` and `python/python.exe` automatically.
+
+### Building via GitHub Actions
+
+`.github/workflows/release-windows.yml` runs on `windows-latest`:
+
+- Trigger manually via **Actions → Windows Setup Wizard Release → Run workflow**
+  to download the installer artifact (`OSM2Leaf-Setup-<version>.exe` +
+  `SHA256SUMS.txt`).
+- Push a `v*` tag (e.g. `v0.1.0`) to build and publish directly to a GitHub
+  Release.
+
+### Local staging (optional)
+
+```powershell
+pyinstaller --noconfirm tools/qy8_map_gui.spec
+python tools/stage_windows_installer.py --stage installer/stage --exe dist/OSM2LeafMapBuilder.exe
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 /DStageDir=stage installer/OSM2Leaf.iss
+```
