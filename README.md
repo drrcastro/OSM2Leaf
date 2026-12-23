@@ -15,8 +15,10 @@ targets the **QY8** platform: **ARM (Renesas R-Car)** running Windows CE from a
 | Dumps & emulation | Obtain full read-only backups from a 2018 Leaf ZE1 and boot them in `leaf-hu-emulator` | `Q0` |
 | Firmware RE | Map the 64 MiB NOR layout, adapt WinCE ROM tools for ARM, inventory modules and hives | `Q1` |
 | Updated maps | Validate and build `X08-03-00` OpenStreetMap cards with `osm2clarion` | `Q2` |
-| Live traffic (BT DUN) | Reverse-engineer telematics/BT DUN/traffic protocols and prototype a live traffic bridge | `Q3` |
 | Enhancements | Explore safe UI, warning, and configuration improvements | `Q4` |
+
+*(BT DUN, telematics, and live-traffic research has moved to
+`leafsdtools_companion`, branch `btdun-qy8`.)*
 
 ## OCW Community Ecosystem
 

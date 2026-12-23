@@ -198,29 +198,11 @@ Reproduced with `tools/ce_lzx.py` and `tools/qy8_nor.py`
   `Drivers\Unimodem\Init` = `AT` / `ATE0&C1&D2`, `Comm\Ppp\Parms`, and COM
   registrations for 15 `Telema*CC` controls.
 
-## Verified BT DUN, Telematics & Traffic Stack (`Q3.1`)
+## BT DUN, Telematics & Live Traffic
 
-Reproduced with `tools/qy8_nor.py strings` and read-only `cws_sys.py`
-(`EXP-2026-12-22-Q3.1-btdun-telema-traffic.md`, `C-0111`–`C-0118`):
-
-- **`NK2:Telema.exe`** retains the full `dcc_mtx_*` state machine (122 strings)
-  and all four `btdun_qy7` anchor strings in UTF-16LE (`dcc_mtx_03_00`
-  `0x00b048`, `dcc_mtx_03_02` `0x00b080`, `dcc_GetThreadObj` `0x002a04`,
-  `dcc_Callback2Success` `0x00a040`), plus `DCC_ReqBtDunCnct` and
-  `CWS_Ins_dccCb_ResBtDunCon`.
-- **Bluetooth DUN transport:** `NK2:BT_Modem.dll` exposes a COM stream driver
-  (`BTA7:` / `COM8:`) over `BT_MGR.dll` (`MGR_BT_dunConnect`,
-  `MGR_BT_dunDisconnect`, `DunAccess::dun_con_req_data`).
-- **Online traffic client:** `Telema.exe` implements `Cws_Apl_Trf_Dawnload`,
-  `cws_trf_sendReqList`, `cws_trf_rcvDataResp`, `cws_trf_endDownload(OK)`, and
-  `CWS_Trf_recvProc` using `application/x-carwings-nz` over plain HTTP
-  (`http://biz.nissan-gev.com/WARCondelivbas/it-m_gw10/`).
-- **Redirect config (`PRIVATE/CWS/AP/CWS_SYS` on Partition 1 exFAT):**
-  profile 1 on the stock 2018 card is already pointed at
-  `http://biz.viaaq.eu/WARCondelivbas/it-m_gw10/` (`apn='data.mono'`).
-  `Telema.exe` also references `\USB Disk\DBG_TELEMA\SD\AP\CWS_SYS`.
-- **Navigation/broadcast traffic:** `NK2:NaviTrfCC.dll` (`ITrfCtrl`, `TMC_*`)
-  and `NK1:tomato_RDSTMCDAB_ML.dll` (RDS/DAB-TMC decoding).
+BT DUN, telematics, and live-traffic research has moved to
+`leafsdtools_companion` (`docs/btdun_qy8/` and `tools/qy8_traffic_bridge.py`,
+branch `btdun-qy8`).
 
 ## Local Verification Status
 
@@ -229,6 +211,4 @@ Reproduced with `tools/qy8_nor.py strings` and read-only `cws_sys.py`
 - 64 MiB NOR layout table (`Q1.1`): **VERIFIED** (`EXP-2026-12-22-Q1.1-nor-layout.md`, `C-0021`–`C-0030`).
 - ARM XIP decompression & hive inventory (`Q1.2`): **VERIFIED** (`EXP-2026-12-22-Q1.2-arm-lzx-hives.md`, `C-0041`–`C-0048`).
 - 2018 ZE1 stock SD card census (`Q2.1`): **VERIFIED** (`EXP-2026-12-22-Q2.1-sd-census.md`, `C-0071`–`C-0079`).
-- BT DUN / telematics / traffic inventory (`Q3.1`): **VERIFIED** (`EXP-2026-12-22-Q3.1-btdun-telema-traffic.md`, `C-0111`–`C-0118`).
 - Portugal OSM `X08-03-00` card & compact country-selectable packer (`Q2.2`): **VERIFIED** (`EXP-2026-12-22-Q2.2-portugal-osm-card.md`, `EXP-2026-12-23-Q2.2-clarion-id-mbr-fix.md`, `C-0091`–`C-0108`, `C-0220`–`C-0224`).
-- ARM BT DUN 5-site patch, `TR` traffic protocol, traffic bridge, and `qy8patch` (`Q3.2`–`Q3.3`): **VERIFIED** (`EXP-2026-12-22-Q3.2-btdun-arm-traffic-proto.md`, `EXP-2026-12-22-Q3.3-traffic-bridge.md`, `C-0141`–`C-0154`, `C-0171`–`C-0178`).
