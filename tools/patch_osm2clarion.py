@@ -14,8 +14,8 @@ Patches applied (all idempotent and marker-verified):
   6. tools/lev_roads.py    — trim tertiary from LEVEL_CLASSES[3] and add
                              straight-line parcel overflow fallback (C-0093)
   7. build.py              — let a profile name known, accepted check failures
-                            ([build] check_allow_failures) as warnings instead
-                            of aborting after the card is built (C-0097)                            
+                             ([build] check_allow_failures) as warnings instead
+                             of aborting after the card is built (C-0097)
 
 Usage:
   python tools/patch_osm2clarion.py apply DIR
@@ -26,6 +26,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 from dataclasses import dataclass
 from pathlib import Path
 import sys
@@ -173,56 +174,59 @@ PATCHES: tuple[ReplacementPatch, ...] = (
             ),
         ),
     ),
+    # Explicit per-line strings, not a triple-quoted block: the 8-space indent
+    # puts this code inside build.py's nested check(), where `checks` exists.
+    # A dedented block would run in area_steps() and raise NameError: checks.
     ReplacementPatch(
-    name="build_check_allow_failures",
-    rel_path="build.py",
-    marker="check_allow_failures",
-    replacements=(
-        (
-            "def run_many(cmds, jobs, gb=None):",
-            "def run_many(cmds, jobs, gb=None, raise_on_failure=True):",
-        ),
-        (
-            "    for i in range(len(cmds)): print(done[i][0], end='', flush=True)\n"
-            "    for i in range(len(cmds)):\n"
-            "        if done[i][1]: raise subprocess.CalledProcessError(done[i][1], done[i][2])",
-            "    for i in range(len(cmds)): print(done[i][0], end='', flush=True)\n"
-            "    if raise_on_failure:\n"
-            "        for i in range(len(cmds)):\n"
-            "            if done[i][1]: raise subprocess.CalledProcessError(done[i][1], done[i][2])\n"
-            "    return [done[i] for i in range(len(cmds))]",
-        ),
-        (
-            "        run_many([c[1:] for c in checks], jobs_for(B, len(checks)), [c[0] for c in checks])",
-            r'''        # A profile may name check failures it already knows and accepts, e.g. the
-    # mainland Portugal QY8 profile: the L4/L5 straight-line fallback in lev_roads.py
-    # (coarse_shapes, drives, road_continuity, junction_marks), LEV3456R slots
-    # the background redraw touches outside its two cells (area_untouched), and
-    # Madeira/Azores address scopes outside its tiles (addr_scope_check). Those
-    # are warnings. Any other named failure, and any check that crashes without
-    # naming one, still stops the build; the read-back above and card_verify
-    # below always gate the rename. The Portugal default lets an installed GUI
-    # whose bundled profile predates the key use a patched osm2clarion as-is.
-    allow = set(B.get('check_allow_failures') or [])
-    if not allow and P.name == 'portugal' and P.country == 620:
-        allow = {'junction_marks', 'coarse_shapes', 'road_continuity',
-                 'area_untouched', 'drives', 'addr_scope_check'}
-    done = run_many([c[1:] for c in checks], jobs_for(B, len(checks)),
-                    [c[0] for c in checks], raise_on_failure=not allow)
-    for text, rc, cmd in done:
-        if not rc:
-            continue
-        names = re.findall(r'\[FAIL\]\s+([A-Za-z0-9_]+)', text)
-        tool_name = os.path.basename(cmd[1] if len(cmd) > 1 else cmd[0])
-        if tool_name == 'addr_scope_check.py' and re.search(r'(?m)^FAIL$', text):
-            names.append('addr_scope_check')
-        if not names or any(n not in allow for n in names):
-            raise subprocess.CalledProcessError(rc, cmd)
-        print('warning: %s failed only the profile-allowed check(s) %s; continuing'
-              % (tool_name, ', '.join(sorted(set(names)))), flush=True)''',
+        name="build_check_allow_failures",
+        rel_path="build.py",
+        marker="check_allow_failures",
+        replacements=(
+            (
+                "def run_many(cmds, jobs, gb=None):",
+                "def run_many(cmds, jobs, gb=None, raise_on_failure=True):",
+            ),
+            (
+                "    for i in range(len(cmds)): print(done[i][0], end='', flush=True)\n"
+                "    for i in range(len(cmds)):\n"
+                "        if done[i][1]: raise subprocess.CalledProcessError(done[i][1], done[i][2])",
+                "    for i in range(len(cmds)): print(done[i][0], end='', flush=True)\n"
+                "    if raise_on_failure:\n"
+                "        for i in range(len(cmds)):\n"
+                "            if done[i][1]: raise subprocess.CalledProcessError(done[i][1], done[i][2])\n"
+                "    return [done[i] for i in range(len(cmds))]",
+            ),
+            (
+                "        run_many([c[1:] for c in checks], jobs_for(B, len(checks)), [c[0] for c in checks])",
+                "        # A profile may name check failures it already knows and accepts, e.g. the\n"
+                "        # mainland Portugal QY8 profile: the L4/L5 straight-line fallback in lev_roads.py\n"
+                "        # (coarse_shapes, drives, road_continuity, junction_marks), LEV3456R slots\n"
+                "        # the background redraw touches outside its two cells (area_untouched), and\n"
+                "        # Madeira/Azores address scopes outside its tiles (addr_scope_check). Those\n"
+                "        # are warnings. Any other named failure, and any check that crashes without\n"
+                "        # naming one, still stops the build; the read-back above and card_verify\n"
+                "        # below always gate the rename. The Portugal default lets an installed GUI\n"
+                "        # whose bundled profile predates the key use a patched osm2clarion as-is.\n"
+                "        allow = set(B.get('check_allow_failures') or [])\n"
+                "        if not allow and P.name == 'portugal' and P.country == 620:\n"
+                "            allow = {'junction_marks', 'coarse_shapes', 'road_continuity',\n"
+                "                     'area_untouched', 'drives', 'addr_scope_check'}\n"
+                "        done = run_many([c[1:] for c in checks], jobs_for(B, len(checks)),\n"
+                "                        [c[0] for c in checks], raise_on_failure=not allow)\n"
+                "        for text, rc, cmd in done:\n"
+                "            if not rc:\n"
+                "                continue\n"
+                "            names = re.findall(r'\\[FAIL\\]\\s+([A-Za-z0-9_]+)', text)\n"
+                "            tool_name = os.path.basename(cmd[1] if len(cmd) > 1 else cmd[0])\n"
+                "            if tool_name == 'addr_scope_check.py' and re.search(r'(?m)^FAIL$', text):\n"
+                "                names.append('addr_scope_check')\n"
+                "            if not names or any(n not in allow for n in names):\n"
+                "                raise subprocess.CalledProcessError(rc, cmd)\n"
+                "            print('warning: %s failed only the profile-allowed check(s) %s; continuing'\n"
+                "                  % (tool_name, ', '.join(sorted(set(names)))), flush=True)",
+            ),
         ),
     ),
-),
 )
 
 
@@ -359,7 +363,7 @@ def run_selftest() -> int:
         check("initial_check_fails", len(ok0) == 0 and len(miss0) == len(PATCHES), f"{ok0} / {miss0}")
 
         applied1, already1 = apply_patches(root)
-        check("apply_all_six", len(applied1) == len(PATCHES) and not already1, f"{applied1} / {already1}")
+        check("apply_all", len(applied1) == len(PATCHES) and not already1, f"{applied1} / {already1}")
 
         applied2, already2 = apply_patches(root)
         check("apply_idempotent", not applied2 and len(already2) == len(PATCHES), f"{applied2} / {already2}")
@@ -372,6 +376,23 @@ def run_selftest() -> int:
             src = (root / rel).read_text(encoding="utf-8")
             compile(src, rel, "exec")
         passed += 1
+
+        # The allow block must land inside check(), where `checks` is defined.
+        # Dedented to area_steps level it would run immediately and raise
+        # NameError: name 'checks' is not defined.
+        tree = ast.parse((root / "build.py").read_text(encoding="utf-8"))
+        check_fn = next(
+            n for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef) and n.name == "check"
+        )
+        check(
+            "allow_block_inside_check",
+            any(
+                isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "allow" for t in n.targets)
+                for n in ast.walk(check_fn)
+            ),
+        )
 
     # Negative control: missing file must raise FileNotFoundError.
     with tempfile.TemporaryDirectory() as td:
