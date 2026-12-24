@@ -183,7 +183,7 @@ def stage_installer(
     if not skip_smoke and sys.platform == "win32":
         py_exe = str(py_dir / "python.exe")
         subprocess.run(
-            [py_exe, "-c", "import osmium, shapely, numpy; print('wheels OK:', osmium.__version__, shapely.__version__, numpy.__version__)"],
+            [py_exe, "-c", "import importlib.metadata as m, osmium, shapely, numpy; print('wheels OK:', m.version('osmium'), shapely.__version__, numpy.__version__)"],
             check=True,
         )
         subprocess.run(
