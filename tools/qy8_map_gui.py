@@ -109,6 +109,22 @@ _EUR_GEOFABRIK_SLUGS: dict[str, str] = {
 }
 
 _WIN_DRIVE_RE = re.compile(r"^([A-Za-z]):[\\/](.*)$")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+# Geofabrik European/island top-level IDs that omit iso3166-1:alpha2.
+_GEOFABRIK_ID_ISO2: dict[str, str] = {
+    "azores": "PT",
+    "madeira": "PT",
+    "great-britain": "GB",
+    "isle-of-man": "GB",
+    "guernsey-jersey": "GB",
+    "canary-islands": "ES",
+    "faroe-islands": "DK",
+    "england": "GB",
+    "scotland": "GB",
+    "wales": "GB",
+    "northern-ireland": "GB",
+}
 
 
 class CancelledError(RuntimeError):
@@ -135,6 +151,26 @@ def _extract_iso2(raw: object) -> str | None:
             if isinstance(item, str) and len(item) == 2 and item.isalpha():
                 return item.upper()
     return None
+
+
+def _extract_iso2_from_subdivision(raw: object) -> str | None:
+    """Extract ISO2 country prefix from ``iso3166-2`` entries like ``RS-KM``."""
+    candidates: list[str] = []
+    if isinstance(raw, str):
+        candidates.append(raw)
+    elif isinstance(raw, list):
+        candidates.extend(item for item in raw if isinstance(item, str))
+    for item in candidates:
+        if "-" in item:
+            pfx = item.split("-", 1)[0].strip()
+            if len(pfx) == 2 and pfx.isalpha():
+                return pfx.upper()
+    return None
+
+
+def _clean_region_name(name: str) -> str:
+    stripped = _HTML_TAG_RE.sub(" ", name)
+    return " ".join(stripped.split())
 
 
 def _fmt_bytes(n: int) -> str:
@@ -214,10 +250,14 @@ def parse_geofabrik_index(data: dict) -> RegionCatalog:
             parent = None
         urls = props.get("urls") if isinstance(props.get("urls"), dict) else {}
         pbf_url = urls.get("pbf") if isinstance(urls.get("pbf"), str) else None
-        iso2 = _extract_iso2(props.get("iso3166-1:alpha2"))
+        iso2 = (
+            _extract_iso2(props.get("iso3166-1:alpha2"))
+            or _extract_iso2_from_subdivision(props.get("iso3166-2"))
+            or _GEOFABRIK_ID_ISO2.get(nid)
+        )
         nodes[nid] = RegionNode(
             id=nid,
-            name=name,
+            name=_clean_region_name(name),
             parent_id=parent,
             pbf_url=pbf_url,
             iso2=iso2,
@@ -764,6 +804,40 @@ def detect_osm2clarion_backend() -> dict:
     )
 
 
+def _discover_o2c_extras_inputs(work_dir: Path) -> tuple[list[Path], list[Path], Path | None]:
+    """Locate rebuilt tile DATs, ``*.shapes.json``, and boundary WKB under ``work_dir``."""
+    tiles: list[Path] = []
+    shapes: list[Path] = []
+    if work_dir.is_dir():
+        for sp in sorted(work_dir.glob("*.shapes.json")):
+            stem = sp.name[: -len(".shapes.json")]
+            cand_tile = work_dir / "MAPAL001" / f"{stem}.DAT"
+            if not cand_tile.is_file():
+                cand_tile = work_dir / f"{stem}.roads.DAT"
+            if cand_tile.is_file():
+                tiles.append(cand_tile)
+                shapes.append(sp)
+    boundary: Path | None = None
+    for rel in (("icons", "boundary.wkb"), ("bg-inside.wkb",)):
+        cand = work_dir.joinpath(*rel)
+        if cand.is_file():
+            boundary = cand
+            break
+    return tiles, shapes, boundary
+
+
+def _pick_error_summary(lines: list[str], rc: int) -> str:
+    if not lines:
+        return f"exit code {rc}"
+    markers = ("ModuleNotFoundError", "ImportError", "SystemExit", "Traceback", "Error:", "error:")
+    for line in reversed(lines):
+        if any(m in line for m in markers) and "CalledProcessError" not in line:
+            return line
+    if len(lines) >= 2:
+        return f"{lines[-2]} | {lines[-1]}"
+    return lines[-1]
+
+
 def _stream_subprocess(
     cmd: list[str],
     on_progress: Callable[[str], None],
@@ -773,9 +847,20 @@ def _stream_subprocess(
 ) -> None:
     if cancel_event.is_set():
         raise CancelledError("patch cancelled")
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    log_fh = None
+    try:
+        log_dir = default_cache_dir()
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_fh = (log_dir / "last_patch.log").open("a", encoding="utf-8", errors="replace")
+        log_fh.write(f"\n=== CMD: {' '.join(cmd)} ===\n")
+        log_fh.flush()
+    except OSError:
+        log_fh = None
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
+        env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -793,17 +878,27 @@ def _stream_subprocess(
                 raise CancelledError("patch cancelled")
             line = raw_line.strip()
             if line:
+                if log_fh is not None:
+                    try:
+                        log_fh.write(line + "\n")
+                    except OSError:
+                        pass
                 last_lines.append(line)
-                if len(last_lines) > 20:
+                if len(last_lines) > 40:
                     last_lines.pop(0)
                 on_progress(line)
         rc = proc.wait()
         if cancel_event.is_set():
             raise CancelledError("patch cancelled")
         if rc != 0:
-            tail = last_lines[-1] if last_lines else f"exit code {rc}"
+            tail = _pick_error_summary(last_lines, rc)
             raise RuntimeError(f"osm2clarion failed (rc={rc}): {tail}")
     finally:
+        if log_fh is not None:
+            try:
+                log_fh.close()
+            except OSError:
+                pass
         if proc.poll() is None:
             proc.terminate()
             try:
@@ -947,7 +1042,7 @@ def run_patch_pipeline(
                 work_arg = f"{wsl_stage}/work"
                 local_arg = f"{wsl_stage}/local"
                 profile_arg = f"{wsl_stage}/local/{iso2.lower()}.profile.toml"
-                if iso2 == "PT" and pt_profile_host.is_file():
+                if node.id in ("portugal", "europe/portugal") and pt_profile_host.is_file():
                     profile_arg = win_to_wsl_path(pt_profile_host)
                 else:
                     on_progress(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
@@ -970,7 +1065,7 @@ def run_patch_pipeline(
                 work_arg = str(native_stage / "work")
                 local_arg = str(native_stage / "local")
                 profile_arg = str(native_stage / "local" / f"{iso2.lower()}.profile.toml")
-                if iso2 == "PT" and pt_profile_host.is_file():
+                if node.id in ("portugal", "europe/portugal") and pt_profile_host.is_file():
                     profile_arg = str(pt_profile_host)
                 else:
                     on_progress(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
@@ -1026,10 +1121,46 @@ def run_patch_pipeline(
                     tpl_host = Path(extracted_stock["template.DAT"]) if "template.DAT" in extracted_stock else (stock_dir / "template.DAT")
                     has_work = any(f in flags for f in ("--ev", "--zcode", "--frway", "--poi")) or extras.house_mode != "off"
                     if has_work and (stock_dir / "point_stock.DAT").is_file():
+                        c_lat0, c_lat1, c_lon0, c_lon1 = qy8_map_pack.COUNTRIES[supported_codes[0]].bbox
+                        if len(targets) == 1 and targets[0].id in ("azores", "europe/azores"):
+                            bbox_arg = "-31.6,36.8,-24.8,39.9"
+                        else:
+                            bbox_arg = f"{c_lon0},{c_lat0},{c_lon1},{c_lat1}"
+                        flags.extend(["--bbox", bbox_arg])
                         if extras_backend["mode"] == "rust-wsl":
                             extra_paths: list[str] = []
                             if tpl_host.is_file():
                                 extra_paths += ["--template", win_to_wsl_path(tpl_host.resolve())]
+                            if mode == "wsl":
+                                probe = subprocess.run(
+                                    [
+                                        "wsl", "--", "bash", "-lc",
+                                        f"ls '{wsl_stage}/work'/*.shapes.json 2>/dev/null || true",
+                                    ],
+                                    capture_output=True,
+                                    text=True,
+                                    check=False,
+                                )
+                                wsl_tiles: list[str] = []
+                                wsl_shapes: list[str] = []
+                                for sp_str in (ln.strip() for ln in probe.stdout.splitlines() if ln.strip()):
+                                    stem = Path(sp_str).name[: -len(".shapes.json")]
+                                    wsl_shapes.append(sp_str)
+                                    wsl_tiles.append(f"{wsl_stage}/work/MAPAL001/{stem}.DAT")
+                                if wsl_tiles:
+                                    extra_paths += ["--tiles", *wsl_tiles, "--shapes", *wsl_shapes]
+                                b_probe = subprocess.run(
+                                    [
+                                        "wsl", "--", "bash", "-lc",
+                                        f"test -f '{wsl_stage}/work/icons/boundary.wkb' && echo '{wsl_stage}/work/icons/boundary.wkb' || (test -f '{wsl_stage}/work/bg-inside.wkb' && echo '{wsl_stage}/work/bg-inside.wkb' || true)",
+                                    ],
+                                    capture_output=True,
+                                    text=True,
+                                    check=False,
+                                )
+                                b_wsl = b_probe.stdout.strip().splitlines()[0].strip() if b_probe.stdout.strip() else ""
+                                if b_wsl:
+                                    extra_paths += ["--boundary", b_wsl]
                             cmd = [
                                 "wsl", "--", extras_backend["exe"], "all",
                                 "--stock-dir", win_to_wsl_path(stock_dir.resolve()),
@@ -1042,6 +1173,14 @@ def run_patch_pipeline(
                             extra_paths = []
                             if tpl_host.is_file():
                                 extra_paths += ["--template", str(tpl_host.resolve())]
+                            if native_stage is not None:
+                                tiles_found, shapes_found, bnd_found = _discover_o2c_extras_inputs(native_stage / "work")
+                                if tiles_found:
+                                    extra_paths += ["--tiles", *(str(p) for p in tiles_found)]
+                                if shapes_found:
+                                    extra_paths += ["--shapes", *(str(p) for p in shapes_found)]
+                                if bnd_found is not None:
+                                    extra_paths += ["--boundary", str(bnd_found)]
                             cmd = [
                                 extras_backend["exe"], "all",
                                 "--stock-dir", str(stock_dir.resolve()),
@@ -1725,6 +1864,44 @@ def run_selftest() -> int:
             and (dst / "template.DAT").stat().st_size == 0x1000,
             str(ext),
         )
+
+    # 11. Geofabrik ISO2 fallback (azores, great-britain, kosovo iso3166-2) & HTML cleanup.
+    fb_index = {
+        "features": [
+            {"properties": {"id": "europe", "name": "Europe"}},
+            {"properties": {"id": "azores", "parent": "europe", "name": "Azores", "urls": {"pbf": "http://x/az.pbf"}}},
+            {"properties": {"id": "great-britain", "parent": "europe", "name": "Great Britain", "urls": {"pbf": "http://x/gb.pbf"}}},
+            {"properties": {"id": "kosovo", "parent": "europe", "name": "Kosovo", "iso3166-2": ["RS-KM"], "urls": {"pbf": "http://x/xk.pbf"}}},
+            {"properties": {"id": "dolnoslaskie", "parent": "europe", "name": "Dolnośląskie<br />(Lower Silesian)", "urls": {"pbf": "http://x/pl.pbf"}}},
+        ]
+    }
+    fb_cat = parse_geofabrik_index(fb_index)
+    check(
+        "iso2_fallbacks",
+        fb_cat.nodes["azores"].iso2 == "PT"
+        and fb_cat.nodes["great-britain"].iso2 == "GB"
+        and fb_cat.nodes["kosovo"].iso2 == "RS",
+        str({k: fb_cat.nodes[k].iso2 for k in ("azores", "great-britain", "kosovo")}),
+    )
+    check(
+        "html_name_cleanup",
+        fb_cat.nodes["dolnoslaskie"].name == "Dolnośląskie (Lower Silesian)",
+        fb_cat.nodes["dolnoslaskie"].name,
+    )
+
+    # 12. _discover_o2c_extras_inputs discovers tiles, shapes, and boundary WKB.
+    with tempfile.TemporaryDirectory() as td:
+        wd = Path(td)
+        (wd / "MAPAL001").mkdir()
+        (wd / "icons").mkdir()
+        t_path = wd / "MAPAL001" / "B38R070R.DAT"
+        s_path = wd / "B38R070R.shapes.json"
+        b_path = wd / "icons" / "boundary.wkb"
+        t_path.write_bytes(b"T")
+        s_path.write_text("[]", encoding="utf-8")
+        b_path.write_bytes(b"B")
+        tf, sf, bf = _discover_o2c_extras_inputs(wd)
+        check("discover_extras_inputs", tf == [t_path] and sf == [s_path] and bf == b_path, str((tf, sf, bf)))
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
     return 0

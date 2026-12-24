@@ -60,24 +60,33 @@ def validate_version(version: str) -> str:
 
 
 def configure_embed_pth(pth_path: Path) -> None:
-    """Update ``python312._pth`` to enable ``Lib\\site-packages`` and ``import site``."""
+    """Update ``python312._pth`` to enable ``Lib\\site-packages``, osm2clarion paths, and ``import site``."""
+    required = (
+        r"Lib\site-packages",
+        r"..\osm2clarion",
+        r"..\osm2clarion\tools",
+    )
+    req_norm = {r.replace("/", "\\").lower(): r for r in required}
     lines = pth_path.read_text(encoding="utf-8").splitlines()
     out: list[str] = []
-    saw_site_packages = False
+    seen: set[str] = set()
     saw_import_site = False
     for line in lines:
         stripped = line.strip()
-        if stripped.replace("/", "\\").lower() == r"lib\site-packages":
-            saw_site_packages = True
-            out.append(r"Lib\site-packages")
+        key = stripped.replace("/", "\\").lower()
+        if key in req_norm:
+            seen.add(key)
+            out.append(req_norm[key])
         elif stripped in ("#import site", "import site"):
             saw_import_site = True
             out.append("import site")
         else:
             out.append(line)
-    if not saw_site_packages:
+    missing = [r for k, r in req_norm.items() if k not in seen]
+    if missing:
         insert_at = len(out) - 1 if (out and out[-1] == "import site") else len(out)
-        out.insert(insert_at, r"Lib\site-packages")
+        for offset, item in enumerate(missing):
+            out.insert(insert_at + offset, item)
     if not saw_import_site:
         out.append("import site")
     pth_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
@@ -182,12 +191,21 @@ def stage_installer(
     # 5. Smoke-test bundled relocatable Python on Windows.
     if not skip_smoke and sys.platform == "win32":
         py_exe = str(py_dir / "python.exe")
+        smoke_env = {**os.environ, "PYTHONUTF8": "1"}
         subprocess.run(
             [py_exe, "-c", "import importlib.metadata as m, osmium, shapely, numpy; print('wheels OK:', m.version('osmium'), shapely.__version__, numpy.__version__)"],
+            env=smoke_env,
             check=True,
         )
         subprocess.run(
             [py_exe, str(o2c_dst / "build.py"), "--help"],
+            env=smoke_env,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            [py_exe, str(o2c_dst / "tools" / "osm_turns.py"), "--help"],
+            env=smoke_env,
             check=True,
             stdout=subprocess.DEVNULL,
         )
@@ -210,6 +228,8 @@ def run_selftest() -> int:
         configure_embed_pth(pth)
         first = pth.read_text(encoding="utf-8")
         check("pth_has_site_packages", r"Lib\site-packages" in first, first)
+        check("pth_has_o2c", r"..\osm2clarion" in first and r"..\osm2clarion\tools" in first, first)
+        check("pth_before_import_site", first.index(r"..\osm2clarion\tools") < first.index("import site"), first)
         check("pth_uncommented_import_site", "\nimport site\n" in first and "#import site" not in first, first)
         configure_embed_pth(pth)
         second = pth.read_text(encoding="utf-8")
