@@ -37,6 +37,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#StageDir}\OSM2LeafMapBuilder.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\qy8-extras.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#StageDir}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\osm2clarion\*"; DestDir: "{app}\osm2clarion"; Flags: ignoreversion recursesubdirs createallsubdirs
 

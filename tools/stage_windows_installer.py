@@ -94,6 +94,7 @@ def stage_installer(
     exe_path: Path,
     *,
     osm2clarion_dir: Path | None = None,
+    extras_exe: Path | None = None,
     skip_smoke: bool = False,
 ) -> None:
     if not exe_path.is_file():
@@ -103,8 +104,11 @@ def stage_installer(
         shutil.rmtree(stage_dir)
     stage_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Copy standalone GUI executable.
+    # 1. Copy standalone GUI executable (and optional native Rust qy8-extras.exe).
     shutil.copy2(exe_path, stage_dir / "OSM2LeafMapBuilder.exe")
+    if extras_exe is not None and extras_exe.is_file():
+        shutil.copy2(extras_exe, stage_dir / "qy8-extras.exe")
+        print(f"Bundled native extras engine: {extras_exe}")
 
     # 2. Fetch and extract official Windows Embeddable Python 3.12.
     py_dir = stage_dir / "python"
@@ -234,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--selftest", action="store_true", help="Run built-in synthetic tests")
     parser.add_argument("--stage", type=Path, default=Path("installer/stage"))
     parser.add_argument("--exe", type=Path, default=Path("dist/OSM2LeafMapBuilder.exe"))
+    parser.add_argument("--extras-exe", type=Path, default=None)
     parser.add_argument("--osm2clarion-dir", type=Path, default=None)
     parser.add_argument("--skip-smoke", action="store_true")
     args = parser.parse_args(argv)
@@ -243,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         args.stage,
         args.exe,
         osm2clarion_dir=args.osm2clarion_dir,
+        extras_exe=args.extras_exe,
         skip_smoke=args.skip_smoke,
     )
     return 0

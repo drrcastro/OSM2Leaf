@@ -626,6 +626,91 @@ def _candidate_native_backends(
     return pairs
 
 
+@dataclass
+class ExtrasOptions:
+    """User-selectable navigation extra layers to rebuild from OSM."""
+
+    ev: bool = True
+    poi: bool = True
+    frway: bool = True
+    zcode: bool = True
+    house_mode: str = "cities"  # "off" | "cities" | "full"
+
+    def validate(self) -> None:
+        if self.house_mode not in ("off", "cities", "full"):
+            raise ValueError(f"invalid house_mode: {self.house_mode!r}")
+
+    def any_enabled(self) -> bool:
+        return bool(self.ev or self.poi or self.frway or self.zcode or self.house_mode != "off")
+
+    def estimated_minutes(self, rust_native: bool = True) -> int:
+        if rust_native:
+            mins = 0
+            if self.ev:
+                mins += 1
+            if self.zcode:
+                mins += 1
+            if self.frway:
+                mins += 1
+            if self.poi:
+                mins += 1
+            if self.house_mode == "cities":
+                mins += 2
+            elif self.house_mode == "full":
+                mins += 2
+            return mins
+        mins = 0
+        if self.ev:
+            mins += 3
+        if self.zcode:
+            mins += 12
+        if self.frway:
+            mins += 15
+        if self.poi:
+            mins += 15
+        if self.house_mode == "cities":
+            mins += 25
+        elif self.house_mode == "full":
+            mins += 180
+        return mins
+
+
+def detect_extras_backend(app_dir: Path | None = None, *, is_frozen: bool | None = None) -> dict:
+    """Locate the native Rust ``qy8-extras`` binary first, else Python ``qy8_extras.py``."""
+    if is_frozen is None:
+        is_frozen = bool(getattr(sys, "frozen", False))
+    if app_dir is None:
+        app_dir = (
+            Path(sys.executable).resolve().parent
+            if is_frozen
+            else Path(__file__).resolve().parent.parent
+        )
+    candidates = [
+        app_dir / "qy8-extras.exe",
+        app_dir / "qy8-extras",
+        app_dir / "rust" / "qy8-extras" / "target" / "release" / "qy8-extras.exe",
+        app_dir / "rust" / "qy8-extras" / "target" / "release" / "qy8-extras",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return {"mode": "rust", "exe": str(cand)}
+    if os.name == "nt" and shutil.which("wsl"):
+        try:
+            r = subprocess.run(
+                ["wsl", "--", "bash", "-lc", 'test -x "$HOME/work/rust_target/release/qy8-extras" && echo "$HOME/work/rust_target/release/qy8-extras"'],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            wsl_exe = r.stdout.strip().splitlines()[0].strip() if r.stdout.strip() else ""
+            if r.returncode == 0 and wsl_exe:
+                return {"mode": "rust-wsl", "exe": wsl_exe}
+        except Exception:
+            pass
+    return {"mode": "python", "exe": str(resource_path("tools", "qy8_extras.py"))}
+
+
 def detect_osm2clarion_backend() -> dict:
     """Locate a working native or WSL2 ``osm2clarion`` checkout."""
     is_frozen = bool(getattr(sys, "frozen", False))
@@ -728,6 +813,59 @@ def _stream_subprocess(
         proc_holder.clear()
 
 
+def extract_stock_extras_from_image(ref_img: Path, country_num: int, dst_dir: Path) -> dict:
+    """Extract stock QY8 REFER001/REFER002 files and a tile header template from ``ref_img``."""
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    mapping = {
+        f"REFER002/POINT{country_num:03d}.DAT": "ev_stock.DAT",
+        "REFER002/COORD001.DAT": "coord_stock.DAT",
+        f"REFER001/ZCODE{country_num:03d}.DAT.cmp": "zcode_stock.cmp",
+        f"REFER001/ZCODE{country_num:03d}.DAT.ind": "zcode_stock.ind",
+        f"REFER001/FRWAY{country_num:03d}.DAT.cmp": "frway_stock.cmp",
+        f"REFER001/FRWAY{country_num:03d}.DAT.ind": "frway_stock.ind",
+        f"REFER001/POINT{country_num:03d}.DAT.cmp": "point_stock.cmp",
+        f"REFER001/POINT{country_num:03d}.DAT.ind": "point_stock.ind",
+    }
+    extracted: dict[str, str] = {}
+    with qy8_sd.Fat32Image(ref_img) as sd:
+        for src_rel, dst_name in mapping.items():
+            raw = sd.read_file(src_rel)
+            if raw is not None:
+                out_p = dst_dir / dst_name
+                out_p.write_bytes(raw)
+                extracted[dst_name] = str(out_p)
+        # Decompress point_stock.{cmp,ind} -> point_stock.DAT for SpatialLadder if present.
+        if "point_stock.cmp" in extracted and "point_stock.ind" in extracted:
+            import struct as _struct
+            import zlib as _zlib
+
+            cmp_b = (dst_dir / "point_stock.cmp").read_bytes()
+            ind_b = (dst_dir / "point_stock.ind").read_bytes()
+            if len(ind_b) >= 16:
+                n_blk = _struct.unpack_from("<I", ind_b, 8)[0]
+                offs = list(_struct.unpack_from(f"<{n_blk}I", ind_b, 16)) + [len(cmp_b)]
+                parts = [_zlib.decompress(cmp_b[offs[i] : offs[i + 1]]) for i in range(n_blk)]
+                pt_dat = dst_dir / "point_stock.DAT"
+                pt_dat.write_bytes(b"".join(parts))
+                extracted["point_stock.DAT"] = str(pt_dat)
+        # Grab first MAPAL001/B*.DAT header (0x1000 bytes) as HOUSE001 version/bounds template.
+        try:
+            map_ent = sd.find_entry("MAPAL001")
+            if map_ent is not None and map_ent["is_dir"]:
+                for ent in sd.list_dir(map_ent["cluster"]):
+                    up = ent["name"].upper()
+                    if not ent["is_dir"] and up.startswith("B") and up.endswith(".DAT"):
+                        raw_tile = sd.read_file(f"MAPAL001/{ent['name']}", max_bytes=0x1000)
+                        if raw_tile and len(raw_tile) >= 0x1000:
+                            tpl = dst_dir / "template.DAT"
+                            tpl.write_bytes(raw_tile[:0x1000])
+                            extracted["template.DAT"] = str(tpl)
+                            break
+        except Exception:
+            pass
+    return extracted
+
+
 def run_patch_pipeline(
     ref_img: Path,
     out_img: Path,
@@ -736,12 +874,16 @@ def run_patch_pipeline(
     on_progress: Callable[[str], None],
     cancel_event: threading.Event,
     proc_holder: list,
+    extras: ExtrasOptions | None = None,
 ) -> dict:
     """Compile selected OSM PBFs via osm2clarion and pack a compact QY8 SD image."""
     ref_img = Path(ref_img)
     out_img = Path(out_img)
     validate_output_path(ref_img, out_img)
     inspect_reference_image(ref_img)
+    if extras is None:
+        extras = ExtrasOptions()
+    extras.validate()
 
     if len(targets) != len(pbf_paths) or not targets:
         raise ValueError("matching non-empty targets and PBF paths are required")
@@ -755,10 +897,11 @@ def run_patch_pipeline(
         )
 
     backend = detect_osm2clarion_backend()
+    extras_backend = detect_extras_backend()
     mode = backend["mode"]
     o2c_dir = backend["dir"]
     o2c_py = backend["python"]
-    on_progress(f"Using {mode} osm2clarion at {o2c_dir}")
+    on_progress(f"Using {mode} osm2clarion at {o2c_dir} (extras: {extras_backend['mode']})")
 
     pt_profile_host = resource_path("docs", "maps", "portugal-qy8.toml")
     stage_id = f"osm2leaf_gui_{os.getpid()}_{int(time.time())}"
@@ -851,21 +994,95 @@ def run_patch_pipeline(
         on_progress(f"Packing compact QY8 SD image ({', '.join(supported_codes)})...")
         countries = qy8_map_pack.parse_country_codes(",".join(supported_codes))
         speech_dirs = qy8_map_pack.parse_speech_dirs(None, countries)
+        overlay_arg: Path | None = None
+        overlay_tmp: Path | None = None
+        stock_tmp: Path | None = None
+        try:
+            if extras.any_enabled():
+                cand_overlay = Path(os.environ["OSM2LEAF_OVERLAY_DIR"]) if os.environ.get("OSM2LEAF_OVERLAY_DIR") else None
+                if cand_overlay is not None and cand_overlay.is_dir():
+                    overlay_arg = cand_overlay
+                    on_progress(f"Applying extras overlay from {overlay_arg}")
+                elif extras_backend["mode"] in ("rust", "rust-wsl"):
+                    country_num = qy8_map_pack.COUNTRIES[supported_codes[0]].ordinal
+                    if os.environ.get("OSM2LEAF_STOCK_DIR"):
+                        stock_dir = Path(os.environ["OSM2LEAF_STOCK_DIR"])
+                        extracted_stock: dict[str, str] = {}
+                    else:
+                        stock_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_stock_"))
+                        on_progress(f"Extracting stock REFER001/REFER002 files for country {country_num:03d}...")
+                        extracted_stock = extract_stock_extras_from_image(ref_img, country_num, stock_tmp)
+                        stock_dir = stock_tmp
+                    overlay_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_extras_"))
+                    flags: list[str] = ["--country-num", str(country_num), "--house-mode", extras.house_mode]
+                    if extras.ev and (stock_dir / "ev_stock.DAT").is_file() and (stock_dir / "coord_stock.DAT").is_file():
+                        flags.append("--ev")
+                    if extras.zcode and (stock_dir / "zcode_stock.cmp").is_file():
+                        flags.append("--zcode")
+                    if extras.frway and (stock_dir / "frway_stock.cmp").is_file():
+                        flags.append("--frway")
+                    if extras.poi and (stock_dir / "point_stock.DAT").is_file():
+                        flags.append("--poi")
+                    tpl_host = Path(extracted_stock["template.DAT"]) if "template.DAT" in extracted_stock else (stock_dir / "template.DAT")
+                    has_work = any(f in flags for f in ("--ev", "--zcode", "--frway", "--poi")) or extras.house_mode != "off"
+                    if has_work and (stock_dir / "point_stock.DAT").is_file():
+                        if extras_backend["mode"] == "rust-wsl":
+                            extra_paths: list[str] = []
+                            if tpl_host.is_file():
+                                extra_paths += ["--template", win_to_wsl_path(tpl_host.resolve())]
+                            cmd = [
+                                "wsl", "--", extras_backend["exe"], "all",
+                                "--stock-dir", win_to_wsl_path(stock_dir.resolve()),
+                                "--pbf", win_to_wsl_path(pbf_paths[0].resolve()),
+                                "--out-dir", win_to_wsl_path(overlay_tmp.resolve()),
+                                *extra_paths,
+                                *flags,
+                            ]
+                        else:
+                            extra_paths = []
+                            if tpl_host.is_file():
+                                extra_paths += ["--template", str(tpl_host.resolve())]
+                            cmd = [
+                                extras_backend["exe"], "all",
+                                "--stock-dir", str(stock_dir.resolve()),
+                                "--pbf", str(pbf_paths[0].resolve()),
+                                "--out-dir", str(overlay_tmp.resolve()),
+                                *extra_paths,
+                                *flags,
+                            ]
+                        on_progress(f"Building selected extras with Rust ({' '.join(flags)})...")
+                        _stream_subprocess(cmd, on_progress, cancel_event, proc_holder)
+                        overlay_arg = overlay_tmp
+                else:
+                    on_progress(
+                        f"Extras selected (EV={int(extras.ev)} POI={int(extras.poi)} "
+                        f"FRWAY={int(extras.frway)} ZCODE={int(extras.zcode)} "
+                        f"HOUSE={extras.house_mode}); backend={extras_backend['mode']}"
+                    )
 
-        if mode == "wsl":
-            pack_in_path = Path(tempfile.mkdtemp(prefix=f"{stage_id}_host_")) / "merged.img"
-            try:
-                _stream_subprocess(
-                    ["wsl", "--", "bash", "-lc", f"cp '{built_base_wsl}' '{win_to_wsl_path(pack_in_path)}'"],
-                    on_progress,
-                    cancel_event,
-                    proc_holder,
+            if mode == "wsl":
+                pack_in_path = Path(tempfile.mkdtemp(prefix=f"{stage_id}_host_")) / "merged.img"
+                try:
+                    _stream_subprocess(
+                        ["wsl", "--", "bash", "-lc", f"cp '{built_base_wsl}' '{win_to_wsl_path(pack_in_path)}'"],
+                        on_progress,
+                        cancel_event,
+                        proc_holder,
+                    )
+                    pack_res = qy8_map_pack.pack_image(
+                        pack_in_path, out_img, countries, speech_dirs, overlay_dir=overlay_arg
+                    )
+                finally:
+                    shutil.rmtree(pack_in_path.parent, ignore_errors=True)
+            else:
+                pack_res = qy8_map_pack.pack_image(
+                    Path(built_base_native), out_img, countries, speech_dirs, overlay_dir=overlay_arg
                 )
-                pack_res = qy8_map_pack.pack_image(pack_in_path, out_img, countries, speech_dirs)
-            finally:
-                shutil.rmtree(pack_in_path.parent, ignore_errors=True)
-        else:
-            pack_res = qy8_map_pack.pack_image(Path(built_base_native), out_img, countries, speech_dirs)
+        finally:
+            if overlay_tmp is not None:
+                shutil.rmtree(overlay_tmp, ignore_errors=True)
+            if stock_tmp is not None:
+                shutil.rmtree(stock_tmp, ignore_errors=True)
 
         on_progress(
             f"Done — wrote {out_img.name} ({_fmt_bytes(pack_res['output_bytes'])})"
@@ -922,6 +1139,11 @@ def _run_gui() -> int:
             self.ref_path_var = tk.StringVar()
             self.filter_var = tk.StringVar()
             self.status_var = tk.StringVar(value="Ready")
+            self.opt_ev = tk.BooleanVar(value=True)
+            self.opt_poi = tk.BooleanVar(value=True)
+            self.opt_frway = tk.BooleanVar(value=True)
+            self.opt_zcode = tk.BooleanVar(value=True)
+            self.opt_house = tk.StringVar(value="cities")
             self._filter_placeholder_active = True
 
             self._build_ui()
@@ -969,6 +1191,29 @@ def _run_gui() -> int:
 
             self.tree.bind("<Button-1>", self._on_tree_click)
             self.tree.bind("<space>", self._on_tree_space)
+
+            # 2b. Selectable Map Extras (with estimated time guidance)
+            extras_frame = ttk.LabelFrame(outer, text="Map Extras", padding=8)
+            extras_frame.pack(fill=tk.X, pady=(0, 8))
+            checks_row = ttk.Frame(extras_frame)
+            checks_row.pack(fill=tk.X, pady=(0, 4))
+            ttk.Checkbutton(checks_row, text="EV Chargers (<1 min)", variable=self.opt_ev).pack(side=tk.LEFT, padx=(0, 12))
+            ttk.Checkbutton(checks_row, text="POIs (~1 min)", variable=self.opt_poi).pack(side=tk.LEFT, padx=(0, 12))
+            ttk.Checkbutton(checks_row, text="Motorway Exits (<1 min)", variable=self.opt_frway).pack(side=tk.LEFT, padx=(0, 12))
+            ttk.Checkbutton(checks_row, text="Postcodes (<1 min)", variable=self.opt_zcode).pack(side=tk.LEFT)
+
+            house_row = ttk.Frame(extras_frame)
+            house_row.pack(fill=tk.X)
+            ttk.Label(house_row, text="Buildings (max zoom):").pack(side=tk.LEFT, padx=(0, 8))
+            house_combo = ttk.Combobox(
+                house_row,
+                textvariable=self.opt_house,
+                values=("off", "cities", "full"),
+                state="readonly",
+                width=12,
+            )
+            house_combo.pack(side=tk.LEFT, padx=(0, 8))
+            ttk.Label(house_row, text="off | cities (~2 min, recommended) | full country (~2 min)").pack(side=tk.LEFT)
 
             # 3. Bottom status bar + buttons (Cancel, Download, Patch)
             bottom = ttk.Frame(outer)
@@ -1189,6 +1434,13 @@ def _run_gui() -> int:
                 messagebox.showerror("Invalid output path", str(exc))
                 return
 
+            extras = ExtrasOptions(
+                ev=bool(self.opt_ev.get()),
+                poi=bool(self.opt_poi.get()),
+                frway=bool(self.opt_frway.get()),
+                zcode=bool(self.opt_zcode.get()),
+                house_mode=self.opt_house.get(),
+            )
             self.cancel_event.clear()
             self._set_busy(True)
 
@@ -1203,6 +1455,7 @@ def _run_gui() -> int:
                         self._set_status,
                         self.cancel_event,
                         self.proc_holder,
+                        extras=extras,
                     )
                 except CancelledError:
                     self._set_status("Patch cancelled")
@@ -1415,6 +1668,62 @@ def run_selftest() -> int:
             and info["partition_count"] == 2
             and info["lba1_synced"] is True,
             str(info),
+        )
+
+    # 9. ExtrasOptions validation, defaults, time estimates, and Rust backend detection.
+    opts = ExtrasOptions()
+    opts.validate()
+    check("extras_defaults", opts.ev and opts.poi and opts.frway and opts.zcode and opts.house_mode == "cities")
+    check("extras_estimate_rust_faster", opts.estimated_minutes(True) < opts.estimated_minutes(False))
+    try:
+        ExtrasOptions(house_mode="invalid").validate()
+    except ValueError:
+        passed += 1
+    else:
+        raise AssertionError("FAIL extras_invalid_house_mode")
+    with tempfile.TemporaryDirectory() as td:
+        fake_exe = Path(td) / "qy8-extras.exe"
+        fake_exe.write_bytes(b"MZ")
+        eb = detect_extras_backend(Path(td), is_frozen=True)
+        check("extras_detect_rust", eb["mode"] == "rust" and Path(eb["exe"]) == fake_exe, str(eb))
+
+    # 10. extract_stock_extras_from_image on synthetic QY8 FAT32 image.
+    with tempfile.TemporaryDirectory() as td:
+        import struct
+        import zlib
+
+        img = Path(td) / "stock.img"
+        dst = Path(td) / "extracted"
+        p0_lba = 64
+        geom = qy8_map_pack._choose_fat32_geometry(1024 * 1024, 256 * 1024, min_clusters=16, align_sectors=8)
+        pt_plain = b"SYNTH-POINT027-" * 32
+        pt_cmp = zlib.compress(pt_plain)
+        pt_ind = struct.pack("<IIIII", len(pt_plain), len(pt_cmp), 1, 0x10000, 0)
+        with img.open("wb") as fh:
+            pre = bytearray(p0_lba * qy8_sd.SECTOR)
+            pre[0x1FE:0x200] = b"\x55\xaa"
+            struct.pack_into("<B3xB3xII", pre, 446, 0, 0x0C, p0_lba, geom["total_sectors"])
+            fh.write(pre)
+            b = qy8_map_pack.Fat32Builder(fh, p0_lba, geom)
+            r1 = b.mkdir(b.root_clus, "REFER001")
+            r2 = b.mkdir(b.root_clus, "REFER002")
+            mp = b.mkdir(b.root_clus, "MAPAL001")
+            b.add_file_bytes(r2, "POINT027.DAT", b"EV")
+            b.add_file_bytes(r2, "COORD001.DAT", b"CO")
+            b.add_file_bytes(r1, "POINT027.DAT.cmp", pt_cmp)
+            b.add_file_bytes(r1, "POINT027.DAT.ind", pt_ind)
+            b.add_file_bytes(mp, "B38R070R.DAT", b"T" * 0x1000)
+            b.finalize()
+        ext = extract_stock_extras_from_image(img, 27, dst)
+        check(
+            "extract_stock_extras",
+            "ev_stock.DAT" in ext
+            and "coord_stock.DAT" in ext
+            and "point_stock.DAT" in ext
+            and (dst / "point_stock.DAT").read_bytes() == pt_plain
+            and "template.DAT" in ext
+            and (dst / "template.DAT").stat().st_size == 0x1000,
+            str(ext),
         )
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
