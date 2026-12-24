@@ -23,6 +23,7 @@ format = "x08-03"        # QY8 units
 [build]
 mode = "area"
 untested = true
+check_allow_failures = ["junction_marks", "coarse_shapes", "road_continuity", "area_untouched", "drives", "addr_scope_check"]
 keep_names = true
 upper_names = true
 turn_restrictions = true

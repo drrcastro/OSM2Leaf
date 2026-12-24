@@ -826,12 +826,25 @@ def _discover_o2c_extras_inputs(work_dir: Path) -> tuple[list[Path], list[Path],
     return tiles, shapes, boundary
 
 
-def _pick_error_summary(lines: list[str], rc: int) -> str:
+def _pick_error_summary(
+    lines: list[str], rc: int, fail_names: list[str] | None = None
+) -> str:
+    # A check step can print thousands of detail lines after its [FAIL] lines,
+    # so those names are collected separately while streaming (see below).
+    if fail_names:
+        return f"check failed: {', '.join(fail_names)} (see last_patch.log)"
     if not lines:
         return f"exit code {rc}"
-    markers = ("ModuleNotFoundError", "ImportError", "SystemExit", "Traceback", "Error:", "error:")
     for line in reversed(lines):
-        if any(m in line for m in markers) and "CalledProcessError" not in line:
+        if "CalledProcessError" in line:
+            # e.g. ...card_check.py', '--tiles', ... returned non-zero exit status 1
+            m = re.search(r"([A-Za-z0-9_]+\.py)", line)
+            if m:
+                return f"{m.group(1)} failed (see last_patch.log)"
+            return line
+    markers = ("ModuleNotFoundError", "ImportError", "SystemExit", "Error:", "error:")
+    for line in reversed(lines):
+        if any(m in line for m in markers):
             return line
     if len(lines) >= 2:
         return f"{lines[-2]} | {lines[-1]}"
@@ -870,6 +883,8 @@ def _stream_subprocess(
     proc_holder.clear()
     proc_holder.append(proc)
     last_lines: list[str] = []
+    fail_names: list[str] = []
+
     try:
         assert proc.stdout is not None
         for raw_line in proc.stdout:
@@ -887,11 +902,14 @@ def _stream_subprocess(
                 if len(last_lines) > 40:
                     last_lines.pop(0)
                 on_progress(line)
+                m = re.match(r"\[FAIL\]\s+([A-Za-z0-9_]+)", line)
+                if m and m.group(1) not in fail_names:
+                    fail_names.append(m.group(1))
         rc = proc.wait()
         if cancel_event.is_set():
             raise CancelledError("patch cancelled")
         if rc != 0:
-            tail = _pick_error_summary(last_lines, rc)
+            tail = _pick_error_summary(last_lines, rc, fail_names)
             raise RuntimeError(f"osm2clarion failed (rc={rc}): {tail}")
     finally:
         if log_fh is not None:
