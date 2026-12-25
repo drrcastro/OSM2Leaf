@@ -16,6 +16,16 @@ Patches applied (all idempotent and marker-verified):
   7. build.py              — let a profile name known, accepted check failures
                              ([build] check_allow_failures) as warnings instead
                              of aborting after the card is built (C-0097)
+  8. build.py              — pass --country to osm_roads.py for country-aware
+                             road-number normalization
+  9. tools/osm_roads.py    — keep unnamed public highway=service (excluding
+                             driveways/parking/emergency), highway=road, and
+                             car-accessible highway=pedestrian; normalize
+                             Portuguese road refs (EN/EM/CM/ER/A/IC/IP/E) to
+                             stock Navi.exe EUR format
+ 10. tools/fa_encode.py    — map road/pedestrian classes and set QY8 X08-03
+                             UTC timezone offset on FA w[19] and L1 shape w[5]
+ 11. tools/rd_encode.py    — add default speeds for road (30) and pedestrian (15)
 
 Usage:
   python tools/patch_osm2clarion.py apply DIR
@@ -227,6 +237,257 @@ PATCHES: tuple[ReplacementPatch, ...] = (
             ),
         ),
     ),
+    ReplacementPatch(
+        name="build_osm_roads_country",
+        rel_path="build.py",
+        marker="'--country', str(P.country), '--turns'",
+        replacements=(
+            (
+                "        run(tool('osm_roads.py'), pbf, roads, '--public', '--relations', ','.join(map(str, A['relations'])),\n"
+                "            '--turns', turns_all, turns, '--ramp-names')",
+                "        run(tool('osm_roads.py'), pbf, roads, '--public', '--relations', ','.join(map(str, A['relations'])),\n"
+                "            '--country', str(P.country), '--turns', turns_all, turns, '--ramp-names')",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="osm_roads_public_service_and_pt_refs",
+        rel_path="tools/osm_roads.py",
+        marker="PEDESTRIAN_OPEN = {'yes', 'destination', 'permissive'}",
+        replacements=(
+            (
+                "import collections, json, math, sys",
+                "import collections, json, math, re, sys",
+            ),
+            (
+                "KEEP = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+                "        'living_street', 'service', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}",
+                "KEEP = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+                "        'living_street', 'service', 'road', 'pedestrian',\n"
+                "        'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}",
+            ),
+            (
+                "def all_ways(pbf):\n"
+                "    import osmium\n"
+                "    out = []\n"
+                "    class H(osmium.SimpleHandler):\n"
+                "        def way(self, w):\n"
+                "            hw = w.tags.get('highway') or ferry_hw(w.tags)\n"
+                "            if hw not in KEEP and hw != 'ferry': return\n"
+                "            pts = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]\n"
+                "            if len(pts) < 2: return\n"
+                "            out.append(dict(id=w.id, hw=hw, name=w.tags.get('name'), ref=w.tags.get('ref'),\n"
+                "                            oneway=w.tags.get('oneway'), junction=w.tags.get('junction'), dir=oneway(w.tags),\n"
+                "                            maxspeed=w.tags.get('maxspeed'), nodes=pts))\n"
+                "            d = dest_tags(w.tags)\n"
+                "            if d: out[-1]['dest'] = d",
+                "def all_ways(pbf, country=None):\n"
+                "    import osmium\n"
+                "    out = []\n"
+                "    class H(osmium.SimpleHandler):\n"
+                "        def way(self, w):\n"
+                "            hw = w.tags.get('highway') or ferry_hw(w.tags)\n"
+                "            if hw not in KEEP and hw != 'ferry': return\n"
+                "            pts = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]\n"
+                "            if len(pts) < 2: return\n"
+                "            out.append(dict(id=w.id, hw=hw, name=w.tags.get('name'), ref=normalize_ref(w.tags.get('ref'), country),\n"
+                "                            oneway=w.tags.get('oneway'), junction=w.tags.get('junction'), dir=oneway(w.tags),\n"
+                "                            maxspeed=w.tags.get('maxspeed'), nodes=pts))\n"
+                "            d = dest_tags(w.tags, country)\n"
+                "            if d: out[-1]['dest'] = d",
+            ),
+            (
+                "DRIVE = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+                "         'living_street', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}\n"
+                "SERVICE_NOT = {'parking_aisle', 'driveway', 'drive-through', 'parking'}\n"
+                "NOCAR = {'no', 'private'}\n"
+                "OPEN = {'yes', 'designated', 'permissive'}",
+                "DRIVE = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+                "         'living_street', 'road',\n"
+                "         'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}\n"
+                "SERVICE_NOT = {'parking_aisle', 'driveway', 'drive-through', 'parking', 'emergency_access'}\n"
+                "NOCAR = {'no', 'private'}\n"
+                "OPEN = {'yes', 'designated', 'permissive'}\n"
+                "PEDESTRIAN_OPEN = {'yes', 'destination', 'permissive'}",
+            ),
+            (
+                "def keep(tags, hw=None):\n"
+                "    \"\"\"Why a way is left out, or None to keep it.\"\"\"\n"
+                "    if hw is None: hw = tags.get('highway')\n"
+                "    if hw == 'service':\n"
+                "        if not tags.get('name'): return 'service, unnamed'\n"
+                "        if tags.get('service') in SERVICE_NOT: return 'service=' + tags['service']\n"
+                "    elif hw == 'ferry':\n"
+                "        pass   # already gated on motor_vehicle/motorcar=yes by ferry_hw\n"
+                "    elif hw not in DRIVE:\n"
+                "        return 'not a road class'\n"
+                "    if closed_to_cars(tags):\n"
+                "        return 'closed to cars'\n"
+                "    if tags.get('area') == 'yes': return 'area'\n"
+                "    return None",
+                "def keep(tags, hw=None):\n"
+                "    \"\"\"Why a way is left out, or None to keep it.\"\"\"\n"
+                "    if hw is None: hw = tags.get('highway')\n"
+                "    if hw == 'service':\n"
+                "        if tags.get('service') in SERVICE_NOT: return 'service=' + tags['service']\n"
+                "    elif hw == 'pedestrian':\n"
+                "        if tags.get('motor_vehicle') not in PEDESTRIAN_OPEN and tags.get('motorcar') not in PEDESTRIAN_OPEN:\n"
+                "            return 'pedestrian, no car access'\n"
+                "    elif hw == 'ferry':\n"
+                "        pass   # already gated on motor_vehicle/motorcar=yes by ferry_hw\n"
+                "    elif hw not in DRIVE:\n"
+                "        return 'not a road class'\n"
+                "    if closed_to_cars(tags):\n"
+                "        return 'closed to cars'\n"
+                "    if tags.get('area') == 'yes': return 'area'\n"
+                "    return None",
+            ),
+            (
+                "def dest_tags(t):\n"
+                "    \"\"\"The signpost tags of a way, or None; rd_build --signposts turns them into section 4.\"\"\"\n"
+                "    d = {k: t[k] for k in DEST if k in t}\n"
+                "    return d or None",
+                "_PT_REF_RE = re.compile(r'^(EN|EM|CM|ER|IC|IP|A|N|M|R|E)[\\s-]*(\\d.*)$')\n"
+                "_PT_REF_MAP = {'EN': 'N', 'EM': 'M', 'CM': 'M', 'ER': 'R'}\n"
+                "_DEST_REF_KEYS = ('destination:ref', 'destination:int_ref', 'destination:ref:to')\n"
+                "\n"
+                "\n"
+                "def normalize_ref(val, country=None):\n"
+                "    \"\"\"Normalize road numbers for head-unit route-shield parsing (country 620 = Portugal).\"\"\"\n"
+                "    if not val or country != 620:\n"
+                "        return val\n"
+                "    out = []\n"
+                "    for raw in str(val).split(';'):\n"
+                "        tok = raw.strip()\n"
+                "        if not tok:\n"
+                "            continue\n"
+                "        wrap = len(tok) >= 2 and tok[0] == '(' and tok[-1] == ')'\n"
+                "        inner = tok[1:-1].strip() if wrap else tok\n"
+                "        m = _PT_REF_RE.match(inner)\n"
+                "        if m:\n"
+                "            inner = _PT_REF_MAP.get(m.group(1), m.group(1)) + m.group(2)\n"
+                "            tok = '(' + inner + ')' if wrap else inner\n"
+                "        if tok not in out:\n"
+                "            out.append(tok)\n"
+                "    return ';'.join(out) or None\n"
+                "\n"
+                "\n"
+                "def dest_tags(t, country=None):\n"
+                "    \"\"\"The signpost tags of a way, or None; rd_build --signposts turns them into section 4.\"\"\"\n"
+                "    d = {k: (normalize_ref(t[k], country) if k in _DEST_REF_KEYS else t[k]) for k in DEST if k in t}\n"
+                "    d = {k: v for k, v in d.items() if v}\n"
+                "    return d or None",
+            ),
+            (
+                "def select(pbf, inside, cross, public=True, g=None):",
+                "def select(pbf, inside, cross, public=True, g=None, country=None):",
+            ),
+            (
+                "        ow = oneway(t); d = dest_tags(t); ln = lane_tags(t)\n"
+                "        for r in runs:\n"
+                "            out.append(dict(id=wid, hw=hw, name=t.get('name'), ref=t.get('ref'),",
+                "        ow = oneway(t); d = dest_tags(t, country); ln = lane_tags(t)\n"
+                "        ref = normalize_ref(t.get('ref'), country)\n"
+                "        for r in runs:\n"
+                "            out.append(dict(id=wid, hw=hw, name=t.get('name'), ref=ref,",
+            ),
+            (
+                "    rel = box = None; buf = 0.0; turns = None\n"
+                "    if '--relations' in argv: rel = {int(v) for v in argv[argv.index('--relations') + 1].split(',')}\n"
+                "    if '--box' in argv: box = [float(v) for v in argv[argv.index('--box') + 1].split(',')]\n"
+                "    if '--buffer' in argv: buf = float(argv[argv.index('--buffer') + 1])\n"
+                "    if '--turns' in argv: i = argv.index('--turns'); turns = argv[i + 1], argv[i + 2]\n"
+                "    if '--public' not in argv and not (rel or box):\n"
+                "        ways = all_ways(pbf)",
+                "    rel = box = None; buf = 0.0; turns = None; country = None\n"
+                "    if '--relations' in argv: rel = {int(v) for v in argv[argv.index('--relations') + 1].split(',')}\n"
+                "    if '--box' in argv: box = [float(v) for v in argv[argv.index('--box') + 1].split(',')]\n"
+                "    if '--buffer' in argv: buf = float(argv[argv.index('--buffer') + 1])\n"
+                "    if '--country' in argv: country = int(argv[argv.index('--country') + 1])\n"
+                "    if '--turns' in argv: i = argv.index('--turns'); turns = argv[i + 1], argv[i + 2]\n"
+                "    if '--public' not in argv and not (rel or box):\n"
+                "        ways = all_ways(pbf, country=country)",
+            ),
+            (
+                "    ways, why = select(pbf, inside, cross, public='--public' in argv, g=g)",
+                "    ways, why = select(pbf, inside, cross, public='--public' in argv, g=g, country=country)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="fa_encode_qy8_timezone_and_classes",
+        rel_path="tools/fa_encode.py",
+        marker="def qy8_tz_offset(country):",
+        replacements=(
+            (
+                "    'service':        ((4, 9), 7, 7),\n"
+                "    'track':          ((4, 9), 7, 7),\n"
+                "    'ferry':          ((0, 10), 10, 10),",
+                "    'service':        ((4, 9), 7, 7),\n"
+                "    'track':          ((4, 9), 7, 7),\n"
+                "    'road':           ((5, 8), 7, 7),\n"
+                "    'pedestrian':     ((4, 9), 7, 7),\n"
+                "    'ferry':          ((0, 10), 10, 10),",
+            ),
+            (
+                "def shape_words(chain, nodes, name_off=0xffff, level=1, cls=None, styles=None, dirs=None, gs=None, ring=False, upper=(), slip=False, inside=False):",
+                "_QY8_TZ_UTC0 = frozenset({620, 826, 372, 352, 234, 831, 832, 833})\n"
+                "_QY8_TZ_UTC2 = frozenset({246, 300, 100, 642, 804, 233, 428, 440, 498, 196})\n"
+                "_QY8_TZ_UTC3 = frozenset({792, 112, 643})\n"
+                "\n"
+                "\n"
+                "def qy8_tz_offset(country):\n"
+                "    \"\"\"QY8 X08-03 UTC offset in 15-minute steps (low byte of FA w[19] and L1 shape w[5]).\"\"\"\n"
+                "    if country in _QY8_TZ_UTC0: return 0x00\n"
+                "    if country in _QY8_TZ_UTC2: return 0x08\n"
+                "    if country in _QY8_TZ_UTC3: return 0x0c\n"
+                "    return 0x04\n"
+                "\n"
+                "\n"
+                "def shape_words(chain, nodes, name_off=0xffff, level=1, cls=None, styles=None, dirs=None, gs=None, ring=False, upper=(), slip=False, inside=False, w5=None):",
+            ),
+            (
+                "    if level == 1: out = [cls << 12, code | FMT.shape_w3, name_off, FMT.shape_w5, *upper, 0x0000]",
+                "    if level == 1: out = [cls << 12, code | FMT.shape_w3, name_off, FMT.shape_w5 if w5 is None else w5, *upper, 0x0000]",
+            ),
+            (
+                "    shapes = [shape_words(c, nodes, name_offs[i] if name_offs else name_off, level, lc[i][1], styles[i], dirs[i], gs.get(i),\n"
+                "                          ring=bool(rings and rings[i]), upper=uppers[i], slip=slips[i] if slips else False,\n"
+                "                          inside=bool(insides and insides[i]))\n"
+                "              for i, c in enumerate(chains)]",
+                "    tz = qy8_tz_offset(country)\n"
+                "    w5 = ((FMT.shape_w5 & 0xff00) | tz) if FMT.shape_w5 else FMT.shape_w5\n"
+                "    w19 = ((FMT.shape_w19 & 0xff00) | tz) if FMT.shape_w19 else FMT.shape_w19\n"
+                "    shapes = [shape_words(c, nodes, name_offs[i] if name_offs else name_off, level, lc[i][1], styles[i], dirs[i], gs.get(i),\n"
+                "                          ring=bool(rings and rings[i]), upper=uppers[i], slip=slips[i] if slips else False,\n"
+                "                          inside=bool(insides and insides[i]), w5=w5)\n"
+                "              for i, c in enumerate(chains)]",
+            ),
+            (
+                "        w = [code[0], code[1], 0x00fa, 0x347a, 0x2aef, 0, 0, 11, len(unit) // 2, 0xffff, 0, 0xffff, 0, 0xffff, 0, 0xffff, 0,\n"
+                "             11 + len(unit) // 2 if tail else 0xffff, len(tail) // 2, FMT.shape_w19, country, 0]",
+                "        w = [code[0], code[1], 0x00fa, 0x347a, 0x2aef, 0, 0, 11, len(unit) // 2, 0xffff, 0, 0xffff, 0, 0xffff, 0, 0xffff, 0,\n"
+                "             11 + len(unit) // 2 if tail else 0xffff, len(tail) // 2, w19, country, 0]",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="rd_encode_extra_speeds",
+        rel_path="tools/rd_encode.py",
+        marker="'pedestrian': 15,",
+        replacements=(
+            (
+                "    'service': 30,\n"
+                "    'track': 30,\n"
+                "}",
+                "    'service': 30,\n"
+                "    'track': 30,\n"
+                "    'road': 30,\n"
+                "    'pedestrian': 15,\n"
+                "}",
+            ),
+        ),
+    ),
 )
 
 
@@ -347,8 +608,109 @@ def run_selftest() -> int:
             "    for i in range(len(cmds)): print(done[i][0], end='', flush=True)\n"
             "    for i in range(len(cmds)):\n"
             "        if done[i][1]: raise subprocess.CalledProcessError(done[i][1], done[i][2])\n"
+            "def osm_step():\n"
+            "        run(tool('osm_roads.py'), pbf, roads, '--public', '--relations', ','.join(map(str, A['relations'])),\n"
+            "            '--turns', turns_all, turns, '--ramp-names')\n"
             "def check():\n"
             "        run_many([c[1:] for c in checks], jobs_for(B, len(checks)), [c[0] for c in checks])\n"
+        ),
+        "tools/osm_roads.py": (
+            "import collections, json, math, sys\n"
+            "KEEP = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+            "        'living_street', 'service', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}\n"
+            "def all_ways(pbf):\n"
+            "    import osmium\n"
+            "    out = []\n"
+            "    class H(osmium.SimpleHandler):\n"
+            "        def way(self, w):\n"
+            "            hw = w.tags.get('highway') or ferry_hw(w.tags)\n"
+            "            if hw not in KEEP and hw != 'ferry': return\n"
+            "            pts = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]\n"
+            "            if len(pts) < 2: return\n"
+            "            out.append(dict(id=w.id, hw=hw, name=w.tags.get('name'), ref=w.tags.get('ref'),\n"
+            "                            oneway=w.tags.get('oneway'), junction=w.tags.get('junction'), dir=oneway(w.tags),\n"
+            "                            maxspeed=w.tags.get('maxspeed'), nodes=pts))\n"
+            "            d = dest_tags(w.tags)\n"
+            "            if d: out[-1]['dest'] = d\n"
+            "DRIVE = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+            "         'living_street', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}\n"
+            "SERVICE_NOT = {'parking_aisle', 'driveway', 'drive-through', 'parking'}\n"
+            "NOCAR = {'no', 'private'}\n"
+            "OPEN = {'yes', 'designated', 'permissive'}\n"
+            "ACCESS = ('motorcar', 'motor_vehicle', 'vehicle', 'access')\n"
+            "def closed_to_cars(tags):\n"
+            "    for k in ACCESS:\n"
+            "        v = tags.get(k)\n"
+            "        if v in NOCAR: return True\n"
+            "        if v in OPEN: return False\n"
+            "    return False\n"
+            "def keep(tags, hw=None):\n"
+            "    \"\"\"Why a way is left out, or None to keep it.\"\"\"\n"
+            "    if hw is None: hw = tags.get('highway')\n"
+            "    if hw == 'service':\n"
+            "        if not tags.get('name'): return 'service, unnamed'\n"
+            "        if tags.get('service') in SERVICE_NOT: return 'service=' + tags['service']\n"
+            "    elif hw == 'ferry':\n"
+            "        pass   # already gated on motor_vehicle/motorcar=yes by ferry_hw\n"
+            "    elif hw not in DRIVE:\n"
+            "        return 'not a road class'\n"
+            "    if closed_to_cars(tags):\n"
+            "        return 'closed to cars'\n"
+            "    if tags.get('area') == 'yes': return 'area'\n"
+            "    return None\n"
+            "DEST = ('destination', 'destination:ref', 'destination:int_ref', 'destination:ref:to', 'destination:street', 'junction:ref')\n"
+            "def dest_tags(t):\n"
+            "    \"\"\"The signpost tags of a way, or None; rd_build --signposts turns them into section 4.\"\"\"\n"
+            "    d = {k: t[k] for k in DEST if k in t}\n"
+            "    return d or None\n"
+            "def select(pbf, inside, cross, public=True, g=None):\n"
+            "    for wid, t, hw, pts in []:\n"
+            "        ow = oneway(t); d = dest_tags(t); ln = lane_tags(t)\n"
+            "        for r in runs:\n"
+            "            out.append(dict(id=wid, hw=hw, name=t.get('name'), ref=t.get('ref'),\n"
+            "                            nodes=r))\n"
+            "def main(argv):\n"
+            "    pbf, dest = argv[0], argv[1]\n"
+            "    rel = box = None; buf = 0.0; turns = None\n"
+            "    if '--relations' in argv: rel = {int(v) for v in argv[argv.index('--relations') + 1].split(',')}\n"
+            "    if '--box' in argv: box = [float(v) for v in argv[argv.index('--box') + 1].split(',')]\n"
+            "    if '--buffer' in argv: buf = float(argv[argv.index('--buffer') + 1])\n"
+            "    if '--turns' in argv: i = argv.index('--turns'); turns = argv[i + 1], argv[i + 2]\n"
+            "    if '--public' not in argv and not (rel or box):\n"
+            "        ways = all_ways(pbf)\n"
+            "    ways, why = select(pbf, inside, cross, public='--public' in argv, g=g)\n"
+        ),
+        "tools/fa_encode.py": (
+            "import struct\n"
+            "class _F:\n"
+            "    shape_w3 = 0x0080\n"
+            "    shape_w5 = 0x8004\n"
+            "    shape_w19 = 0x8104\n"
+            "FMT = _F()\n"
+            "CLASSES = {\n"
+            "    'service':        ((4, 9), 7, 7),\n"
+            "    'track':          ((4, 9), 7, 7),\n"
+            "    'ferry':          ((0, 10), 10, 10),\n"
+            "}\n"
+            "def shape_words(chain, nodes, name_off=0xffff, level=1, cls=None, styles=None, dirs=None, gs=None, ring=False, upper=(), slip=False, inside=False):\n"
+            "    code = 0\n"
+            "    if level == 1: out = [cls << 12, code | FMT.shape_w3, name_off, FMT.shape_w5, *upper, 0x0000]\n"
+            "    return out\n"
+            "def build_record(level, country=620, chains=(), nodes=(), name_offs=None, name_off=0xffff, lc=(), styles=(), dirs=(), gs={}, rings=None, uppers=(), slips=None, insides=None, code=(0, 0), unit=(), tail=()):\n"
+            "    shapes = [shape_words(c, nodes, name_offs[i] if name_offs else name_off, level, lc[i][1], styles[i], dirs[i], gs.get(i),\n"
+            "                          ring=bool(rings and rings[i]), upper=uppers[i], slip=slips[i] if slips else False,\n"
+            "                          inside=bool(insides and insides[i]))\n"
+            "              for i, c in enumerate(chains)]\n"
+            "    if level == 1:\n"
+            "        w = [code[0], code[1], 0x00fa, 0x347a, 0x2aef, 0, 0, 11, len(unit) // 2, 0xffff, 0, 0xffff, 0, 0xffff, 0, 0xffff, 0,\n"
+            "             11 + len(unit) // 2 if tail else 0xffff, len(tail) // 2, FMT.shape_w19, country, 0]\n"
+            "        return w, shapes\n"
+        ),
+        "tools/rd_encode.py": (
+            "SPEED_KMH = {\n"
+            "    'service': 30,\n"
+            "    'track': 30,\n"
+            "}\n"
         ),
     }
 
@@ -393,6 +755,52 @@ def run_selftest() -> int:
                 for n in ast.walk(check_fn)
             ),
         )
+
+        # Behavioural checks on patched osm_roads.py, fa_encode.py, rd_encode.py.
+        ns_roads: dict[str, object] = {}
+        exec((root / "tools/osm_roads.py").read_text(encoding="utf-8"), ns_roads)
+        keep_fn = ns_roads["keep"]
+        norm_fn = ns_roads["normalize_ref"]
+        dest_fn = ns_roads["dest_tags"]
+        check("keep_unnamed_public_service", keep_fn({"highway": "service"}) is None)
+        check("keep_unnamed_alley", keep_fn({"highway": "service", "service": "alley"}) is None)
+        check("drop_driveway", keep_fn({"highway": "service", "service": "driveway"}) == "service=driveway")
+        check("drop_parking_aisle", keep_fn({"highway": "service", "service": "parking_aisle"}) == "service=parking_aisle")
+        check("drop_emergency", keep_fn({"highway": "service", "service": "emergency_access"}) == "service=emergency_access")
+        check("drop_private_service", keep_fn({"highway": "service", "access": "private"}) == "closed to cars")
+        check("keep_road", keep_fn({"highway": "road"}) is None)
+        check("drop_plain_pedestrian", keep_fn({"highway": "pedestrian"}) == "pedestrian, no car access")
+        check("keep_pedestrian_destination", keep_fn({"highway": "pedestrian", "motor_vehicle": "destination"}) is None)
+        check("pt_ref_en_multi", norm_fn("EN 101;EN 310", 620) == "N101;N310")
+        check("pt_ref_em_cm_er", (norm_fn("EM 501", 620), norm_fn("CM 1003", 620), norm_fn("ER 261", 620)) == ("M501", "M1003", "R261"))
+        check("pt_ref_a_ic_ip_e", (norm_fn("A 2", 620), norm_fn("IC 20", 620), norm_fn("IP 1", 620), norm_fn("E 01", 620)) == ("A2", "IC20", "IP1", "E01"))
+        check("pt_ref_hyphen", (norm_fn("EN 249-4", 620), norm_fn("N-125", 620)) == ("N249-4", "N125"))
+        check("non_pt_ref_untouched", norm_fn("EN 101", 276) == "EN 101")
+        check(
+            "pt_dest_refs_normalized",
+            dest_fn({"destination": "Porto", "destination:ref": "A 1;(A 3);(EN 101);IP 2", "destination:ref:to": "IC 17"}, 620)
+            == {"destination": "Porto", "destination:ref": "A1;(A3);(N101);IP2", "destination:ref:to": "IC17"},
+        )
+
+        ns_fa: dict[str, object] = {}
+        exec((root / "tools/fa_encode.py").read_text(encoding="utf-8"), ns_fa)
+        tz_fn = ns_fa["qy8_tz_offset"]
+        build_fn = ns_fa["build_record"]
+        check("tz_pt_uk_ie", (tz_fn(620), tz_fn(826), tz_fn(372)) == (0, 0, 0))
+        check("tz_de_fi_tr", (tz_fn(276), tz_fn(246), tz_fn(792)) == (4, 8, 12))
+        check("fa_classes_added", ns_fa["CLASSES"]["road"] == ((5, 8), 7, 7) and ns_fa["CLASSES"]["pedestrian"] == ((4, 9), 7, 7))
+        w_pt, sh_pt = build_fn(1, country=620, chains=[None], lc=[(4, 9)], styles=[None], dirs=[None], uppers=[()])
+        check("fa_qy8_pt_w19_w5", w_pt[19] == 0x8100 and sh_pt[0][3] == 0x8000, f"w19={w_pt[19]:#x} w5={sh_pt[0][3]:#x}")
+        w_de, sh_de = build_fn(1, country=276, chains=[None], lc=[(4, 9)], styles=[None], dirs=[None], uppers=[()])
+        check("fa_qy8_de_w19_w5", w_de[19] == 0x8104 and sh_de[0][3] == 0x8004)
+        ns_fa["FMT"].shape_w5 = 0
+        ns_fa["FMT"].shape_w19 = 0
+        w_qy7, sh_qy7 = build_fn(1, country=620, chains=[None], lc=[(4, 9)], styles=[None], dirs=[None], uppers=[()])
+        check("fa_qy7_stays_zero", w_qy7[19] == 0 and sh_qy7[0][3] == 0)
+
+        ns_rd: dict[str, object] = {}
+        exec((root / "tools/rd_encode.py").read_text(encoding="utf-8"), ns_rd)
+        check("rd_speeds_added", ns_rd["SPEED_KMH"]["road"] == 30 and ns_rd["SPEED_KMH"]["pedestrian"] == 15)
 
     # Negative control: missing file must raise FileNotFoundError.
     with tempfile.TemporaryDirectory() as td:
