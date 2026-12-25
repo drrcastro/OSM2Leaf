@@ -1131,7 +1131,7 @@ def extract_stock_extras_from_image(ref_img: Path, country_num: int, dst_dir: Pa
 # Fleet / multi-SD compiled map build cache
 # ---------------------------------------------------------------------------
 
-BUILD_CACHE_SCHEMA = 2
+BUILD_CACHE_SCHEMA = 3
 _CACHE_BACKEND_FILES = (
     "build.py",
     "tools/osm_roads.py",
@@ -1634,7 +1634,7 @@ def run_patch_pipeline(
                             bbox_arg = "-31.6,36.8,-24.8,39.9"
                         else:
                             bbox_arg = f"{c_lon0},{c_lat0},{c_lon1},{c_lat1}"
-                        flags.extend(["--bbox", bbox_arg])
+                        flags.append(f"--bbox={bbox_arg}")
                         if extras_backend["mode"] == "rust-wsl":
                             extra_paths: list[str] = []
                             if tpl_host.is_file():

@@ -46,7 +46,7 @@ enum Cmd {
         boundary: Option<PathBuf>,
         #[arg(long, default_value_t = 27)]
         country_num: u16,
-        #[arg(long, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
+        #[arg(long, allow_hyphen_values = true, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
         bbox: String,
     },
     /// Round-trip verify a stock QY8 REFER001/ZCODE*.DAT.{cmp,ind} pair
@@ -63,7 +63,7 @@ enum Cmd {
         out_dir: PathBuf,
         #[arg(long, default_value_t = 27)]
         country_num: u16,
-        #[arg(long, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
+        #[arg(long, allow_hyphen_values = true, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
         bbox: String,
     },
     /// Round-trip verify a stock QY8 REFER001/FRWAY*.DAT.{cmp,ind} pair
@@ -89,7 +89,7 @@ enum Cmd {
         shapes: Vec<PathBuf>,
         #[arg(long, default_value_t = 27)]
         country_num: u16,
-        #[arg(long, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
+        #[arg(long, allow_hyphen_values = true, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
         bbox: String,
     },
     /// Round-trip verify all name records in a stock QY8 REFER001/POINT*.DAT.{cmp,ind}
@@ -111,7 +111,7 @@ enum Cmd {
         adm_lang: u16,
         #[arg(long, default_value_t = 27)]
         country_num: u16,
-        #[arg(long, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
+        #[arg(long, allow_hyphen_values = true, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
         bbox: String,
     },
     /// Build QY8 level-0 building map files (`HOUSE001/B*.DAT`) from PBF
@@ -130,7 +130,7 @@ enum Cmd {
         house_mode: house::HouseMode,
         #[arg(long, default_value_t = 1)]
         floors: u16,
-        #[arg(long, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
+        #[arg(long, allow_hyphen_values = true, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
         bbox: String,
     },
     /// Build selected extras together, loading stock POINT and road tiles once
@@ -161,7 +161,7 @@ enum Cmd {
         house_mode: house::HouseMode,
         #[arg(long, default_value_t = 1)]
         floors: u16,
-        #[arg(long, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
+        #[arg(long, allow_hyphen_values = true, default_value_t = format!("{},{},{},{}", PT_BBOX_DEFAULT.0, PT_BBOX_DEFAULT.1, PT_BBOX_DEFAULT.2, PT_BBOX_DEFAULT.3))]
         bbox: String,
         #[arg(long)]
         ev: bool,
@@ -297,6 +297,9 @@ fn run_selftest() -> Result<()> {
     let (hbytes, hnsh, _) = house::build_cell_file(cell, &[&feat], &hdr)?
         .expect("synthetic house cell non-empty");
     assert!(hnsh >= 1 && hbytes.len() > 0x2200);
+    assert_eq!(house::parse_building_floors(&[("building", "yes")]), None);
+    assert_eq!(house::parse_building_floors(&[("building", "yes"), ("building:levels", "5")]), Some(5));
+    assert_eq!(house::parse_building_floors(&[("building", "yes"), ("height", "18 m")]), Some(6));
     let z = clarion::zlib_compress_w13(b"HOUSE001-TEST-PAYLOAD");
     assert_eq!(&z[0..2], &[0x58, 0x85]);
     assert_eq!(z.len() % 2, 0);

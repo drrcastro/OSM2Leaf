@@ -262,6 +262,7 @@ pub fn author_house_header(cell: Cell, hdr: &TemplateHeader) -> Result<[u8; 0x10
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub typ: u16,
+    pub floors: u16,
     pub pts: Vec<(i32, i32)>,
 }
 
@@ -297,7 +298,7 @@ fn densify(pts: &[(i32, i32)]) -> Vec<(i32, i32)> {
     out
 }
 
-pub fn ring_to_shape(ring: &LineString<f64>, lon0: f64, lat0: f64, w: f64, h: f64, typ: u16) -> Option<Shape> {
+pub fn ring_to_shape(ring: &LineString<f64>, lon0: f64, lat0: f64, w: f64, h: f64, typ: u16, floors: u16) -> Option<Shape> {
     if ring.0.len() < 4 {
         return None;
     }
@@ -342,7 +343,7 @@ pub fn ring_to_shape(ring: &LineString<f64>, lon0: f64, lat0: f64, w: f64, h: f6
     if final_pts.len() < 4 {
         return None;
     }
-    Some(Shape { typ, pts: final_pts })
+    Some(Shape { typ, floors, pts: final_pts })
 }
 
 fn poly_bbox(p: &Polygon<f64>) -> (f64, f64, f64, f64) {
@@ -407,11 +408,11 @@ pub fn no_holes(poly: &Polygon<f64>) -> Vec<Polygon<f64>> {
     out
 }
 
-fn shape_bytes(s: &Shape, floors: u16) -> Vec<u8> {
+fn shape_bytes(s: &Shape) -> Vec<u8> {
     let mut out = Vec::with_capacity(14 + 2 * (s.pts.len().saturating_sub(1)));
     out.extend_from_slice(&(s.pts.len() as u16).to_be_bytes());
     out.extend_from_slice(&s.typ.to_be_bytes());
-    out.extend_from_slice(&floors.to_be_bytes());
+    out.extend_from_slice(&s.floors.to_be_bytes());
     out.extend_from_slice(&0u16.to_be_bytes());
     out.extend_from_slice(&0xFFFFu16.to_be_bytes());
     out.extend_from_slice(&(s.pts[0].0 as u16).to_be_bytes());
@@ -425,13 +426,13 @@ fn shape_bytes(s: &Shape, floors: u16) -> Vec<u8> {
     out
 }
 
-fn group_bytes(parts: &[(u16, u16, Vec<Shape>)]) -> Vec<u8> {
-    let subs: Vec<(u16, u16, &[Shape])> = parts
+fn group_bytes(parts: &[(u16, Vec<Shape>)]) -> Vec<u8> {
+    let subs: Vec<(u16, &[Shape])> = parts
         .iter()
-        .filter(|(_, _, sh)| !sh.is_empty())
-        .map(|(k, f, sh)| {
+        .filter(|(_, sh)| !sh.is_empty())
+        .map(|(k, sh)| {
             let cap = sh.len().min(MAX_SUBGROUP_SHAPES);
-            (*k, *f, &sh[..cap])
+            (*k, &sh[..cap])
         })
         .collect();
     if subs.is_empty() {
@@ -439,10 +440,10 @@ fn group_bytes(parts: &[(u16, u16, Vec<Shape>)]) -> Vec<u8> {
     }
     let bodies: Vec<Vec<u8>> = subs
         .iter()
-        .map(|(_, floors, sh)| {
+        .map(|(_, sh)| {
             let mut b = Vec::new();
             for s in *sh {
-                b.extend_from_slice(&shape_bytes(s, *floors));
+                b.extend_from_slice(&shape_bytes(s));
             }
             b
         })
@@ -452,7 +453,7 @@ fn group_bytes(parts: &[(u16, u16, Vec<Shape>)]) -> Vec<u8> {
     out.extend_from_slice(&(subs.len() as u16).to_be_bytes());
     out.extend_from_slice(&hw.to_be_bytes());
     let mut pos = 2 * hw as usize;
-    for (i, ((kind, _, sh), body)) in subs.iter().zip(bodies.iter()).enumerate() {
+    for (i, ((kind, sh), body)) in subs.iter().zip(bodies.iter()).enumerate() {
         out.extend_from_slice(&(((*kind) << 8) | (sh.len() as u16)).to_be_bytes());
         pos += body.len();
         if i + 1 < subs.len() {
@@ -468,7 +469,7 @@ fn group_bytes(parts: &[(u16, u16, Vec<Shape>)]) -> Vec<u8> {
     out
 }
 
-pub fn build_parcel_record(w0: u16, w1: u16, layers: &BTreeMap<usize, Vec<(u16, u16, Vec<Shape>)>>) -> Vec<u8> {
+pub fn build_parcel_record(w0: u16, w1: u16, layers: &BTreeMap<usize, Vec<(u16, Vec<Shape>)>>) -> Vec<u8> {
     let mut table = [(0xFFFFu16, 0u16); TABLE_PAIRS];
     table[TABLE_PAIRS - 1] = (0, 0);
     let mut pos = (TABLE_PAIRS / 2) as u16;
@@ -551,7 +552,7 @@ pub fn build_cell_file(cell: Cell, feats: &[&PolyFeat], hdr: &TemplateHeader) ->
             let rbb = (rx0, ry0, rx1, ry1);
             let rect_poly = Rect::new(Coord { x: rx0, y: ry0 }, Coord { x: rx1, y: ry1 }).to_polygon();
 
-            let mut by_layer_cls: BTreeMap<(usize, u16, u16), Vec<Shape>> = BTreeMap::new();
+            let mut by_layer_cls: BTreeMap<(usize, u16), Vec<Shape>> = BTreeMap::new();
             for f in &row_feats {
                 if !bbox_overlaps(f.bbox, rbb) {
                     continue;
@@ -560,10 +561,10 @@ pub fn build_cell_file(cell: Cell, feats: &[&PolyFeat], hdr: &TemplateHeader) ->
                 if inter.0.is_empty() {
                     continue;
                 }
-                let entry = by_layer_cls.entry((f.layer, f.cls, f.floors)).or_default();
+                let entry = by_layer_cls.entry((f.layer, f.cls)).or_default();
                 for piece in inter.0 {
                     for holefree in no_holes(&piece) {
-                        if let Some(sh) = ring_to_shape(holefree.exterior(), rx0, ry0, pw, ph, f.cls) {
+                        if let Some(sh) = ring_to_shape(holefree.exterior(), rx0, ry0, pw, ph, f.cls, f.floors) {
                             total_verts += sh.pts.len();
                             entry.push(sh);
                         }
@@ -573,8 +574,8 @@ pub fn build_cell_file(cell: Cell, feats: &[&PolyFeat], hdr: &TemplateHeader) ->
             if by_layer_cls.is_empty() {
                 continue;
             }
-            let mut layer_map: BTreeMap<usize, Vec<(u16, u16, Vec<Shape>)>> = BTreeMap::new();
-            for ((layer, _cls, floors), mut shapes) in by_layer_cls {
+            let mut layer_map: BTreeMap<usize, Vec<(u16, Vec<Shape>)>> = BTreeMap::new();
+            for ((layer, _cls), mut shapes) in by_layer_cls {
                 if shapes.is_empty() {
                     continue;
                 }
@@ -582,7 +583,7 @@ pub fn build_cell_file(cell: Cell, feats: &[&PolyFeat], hdr: &TemplateHeader) ->
                     shapes.truncate(MAX_SUBGROUP_SHAPES);
                 }
                 total_shapes += shapes.len();
-                layer_map.entry(layer).or_default().push((AREA_KIND, floors, shapes));
+                layer_map.entry(layer).or_default().push((AREA_KIND, shapes));
             }
             if layer_map.is_empty() {
                 continue;
@@ -680,9 +681,83 @@ fn road_width_m(hw: &str) -> Option<f64> {
     }
 }
 
+pub const MAX_BUILDING_FLOORS: u16 = 60;
+const METRES_PER_FLOOR: f64 = 3.0;
+
+fn parse_leading_f64(raw: &str) -> Option<(f64, &str)> {
+    let s = raw.trim().split(';').next()?.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    if matches!(bytes[0], b'+' | b'-') {
+        i += 1;
+    }
+    let mut has_digit = false;
+    let mut has_dot = false;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'0'..=b'9' => {
+                has_digit = true;
+                i += 1;
+            }
+            b'.' | b',' if !has_dot => {
+                has_dot = true;
+                i += 1;
+            }
+            _ => break,
+        }
+    }
+    if !has_digit {
+        return None;
+    }
+    let num_str = s[..i].replace(',', ".");
+    let v: f64 = num_str.parse().ok()?;
+    if !v.is_finite() {
+        return None;
+    }
+    Some((v, s[i..].trim()))
+}
+
+/// Extract per-building floor count from OSM ``building:levels`` or ``height`` tags.
+/// Returns ``None`` when neither tag provides a positive height/level count (caller falls back to default, e.g. 1).
+pub fn parse_building_floors(tags: &[(&str, &str)]) -> Option<u16> {
+    let get = |k: &str| tags.iter().find(|&&(tk, _)| tk == k).map(|&(_, v)| v);
+    if let Some(raw) = get("building:levels") {
+        if let Some((v, _)) = parse_leading_f64(raw) {
+            if v > 0.0 {
+                let fl = v.round().clamp(1.0, MAX_BUILDING_FLOORS as f64) as u16;
+                return Some(fl);
+            }
+        }
+    }
+    if let Some(raw) = get("height") {
+        if let Some((v, unit)) = parse_leading_f64(raw) {
+            if v > 0.0 {
+                let u = unit.to_ascii_lowercase();
+                let metres = if u.starts_with("ft") || u.starts_with('\'') || u.starts_with("feet") {
+                    v * 0.3048
+                } else if u.starts_with("cm") {
+                    v * 0.01
+                } else {
+                    v
+                };
+                if metres > 0.0 {
+                    let fl = (metres / METRES_PER_FLOOR)
+                        .round()
+                        .clamp(1.0, MAX_BUILDING_FLOORS as f64) as u16;
+                    return Some(fl);
+                }
+            }
+        }
+    }
+    None
+}
+
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 enum WayKind {
-    Building,
+    Building(Option<u16>),
     Forest,
     Park,
     Water,
@@ -694,7 +769,7 @@ fn classify_way(tags: &[(&str, &str)]) -> Option<WayKind> {
     let get = |k: &str| tags.iter().find(|&&(tk, _)| tk == k).map(|&(_, v)| v);
     if let Some(b) = get("building") {
         if b != "no" {
-            return Some(WayKind::Building);
+            return Some(WayKind::Building(parse_building_floors(tags)));
         }
     }
     if let Some(hw) = get("highway") {
@@ -954,11 +1029,11 @@ pub fn build_house_from_pbf(
                     }
                 }
             }
-            WayKind::Building | WayKind::Forest | WayKind::Park | WayKind::Water => {
+            WayKind::Building(_) | WayKind::Forest | WayKind::Park | WayKind::Water => {
                 if let Some(poly) = make_closed_poly(&pts) {
                     let bb = poly_bbox(&poly);
                     let (layer, cls, fl, is_bld) = match kind {
-                        WayKind::Building => (BLD_LAYER, BLD_CLASS, floors, true),
+                        WayKind::Building(opt_fl) => (BLD_LAYER, BLD_CLASS, opt_fl.unwrap_or(floors), true),
                         WayKind::Forest => (FOREST_LAYER, FOREST_CLASS, 0, false),
                         WayKind::Park => (PARK_LAYER, PARK_CLASS, 0, false),
                         WayKind::Water => (WATER_LAYER, WATER_CLASS, 0, false),
@@ -1104,6 +1179,16 @@ mod tests {
             ]),
             vec![],
         );
+        let bld2 = Polygon::new(
+            LineString::new(vec![
+                Coord { x: lon0 + 0.005, y: lat0 + 0.002 },
+                Coord { x: lon0 + 0.007, y: lat0 + 0.002 },
+                Coord { x: lon0 + 0.007, y: lat0 + 0.004 },
+                Coord { x: lon0 + 0.005, y: lat0 + 0.004 },
+                Coord { x: lon0 + 0.005, y: lat0 + 0.002 },
+            ]),
+            vec![],
+        );
         let feat = PolyFeat {
             layer: BLD_LAYER,
             cls: BLD_CLASS,
@@ -1111,11 +1196,18 @@ mod tests {
             bbox: poly_bbox(&bld),
             poly: bld,
         };
-        let (bytes, nsh, _nvt) = build_cell_file(cell, &[&feat], &hdr).unwrap().unwrap();
-        assert!(nsh >= 1);
+        let feat_tall = PolyFeat {
+            layer: BLD_LAYER,
+            cls: BLD_CLASS,
+            floors: 8,
+            bbox: poly_bbox(&bld2),
+            poly: bld2,
+        };
+        let (bytes, nsh, _nvt) = build_cell_file(cell, &[&feat, &feat_tall], &hdr).unwrap().unwrap();
+        assert!(nsh >= 2);
         assert!(bytes.len() > 0x2200);
-        // Check first non-empty row record decompresses with 0x58 0x85 magic
-        let mut found = false;
+        // Check first non-empty row record decompresses with 0x58 0x85 magic and preserves per-shape floors (1 and 8)
+        let mut found_floors: Vec<u16> = Vec::new();
         for s in 0..GRID {
             let off = DIR_OFF + 12 + s * 260;
             let row_addr = u32be(&bytes, off);
@@ -1123,23 +1215,50 @@ mod tests {
                 continue;
             }
             let base = unaddr(row_addr);
+            let mut cur = base;
             for k in 0..GRID {
                 let po = off + 4 + 2 * k * 8;
                 let cw_w = u32be(&bytes, po);
                 if cw_w != 0xFFFF_FFFF {
-                    let comp = &bytes[base..base + (cw_w as usize) * 2];
+                    let comp = &bytes[cur..cur + (cw_w as usize) * 2];
+                    cur += (cw_w as usize) * 2;
                     assert_eq!(&comp[0..2], &[0x58, 0x85]);
                     let plain = zlib_decompress(comp).unwrap();
                     assert_eq!(u16be(&plain, 4), 0x000F);
-                    found = true;
-                    break;
+                    let geo_off = (u16be(&plain, 14) as usize) * 8;
+                    let goff = u16be(&plain, geo_off + 4 * BLD_LAYER) as usize;
+                    if goff != 0xFFFF {
+                        let gpos = geo_off + goff * 8;
+                        let hw = u16be(&plain, gpos + 2) as usize;
+                        let scnt = (u16be(&plain, gpos + 4) & 0x0FFF) as usize;
+                        let mut sp = gpos + hw * 2;
+                        for _ in 0..scnt {
+                            let npts = u16be(&plain, sp) as usize;
+                            found_floors.push(u16be(&plain, sp + 4));
+                            sp += 14 + 2 * (npts - 1);
+                        }
+                    }
                 }
             }
-            if found {
-                break;
-            }
         }
-        assert!(found);
+        assert!(found_floors.contains(&1) && found_floors.contains(&8), "got floors: {:?}", found_floors);
         let _ = (cw, ch);
+    }
+
+    #[test]
+    fn test_parse_building_floors() {
+        assert_eq!(parse_building_floors(&[("building", "yes")]), None);
+        assert_eq!(parse_building_floors(&[("building", "apartments")]), None);
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "5")]), Some(5));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "3.6")]), Some(4));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "2;4")]), Some(2));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "0")]), None);
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "999")]), Some(MAX_BUILDING_FLOORS));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("height", "18 m")]), Some(6));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("height", "12,5m")]), Some(4));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("height", "30 ft")]), Some(3));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("height", "1.5")]), Some(1));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "7"), ("height", "30 m")]), Some(7));
+        assert_eq!(parse_building_floors(&[("building", "yes"), ("building:levels", "abc"), ("height", "15")]), Some(5));
     }
 }
