@@ -107,7 +107,7 @@ enum Cmd {
         boundary: Option<PathBuf>,
         #[arg(long, num_args = 0..)]
         tiles: Vec<PathBuf>,
-        #[arg(long, default_value_t = 8)]
+        #[arg(long, default_value_t = 0)]
         adm_lang: u16,
         #[arg(long, default_value_t = 27)]
         country_num: u16,
@@ -153,7 +153,7 @@ enum Cmd {
         shapes: Vec<PathBuf>,
         #[arg(long, default_value = "^(A|IC|IP|E)[0-9]+(-[0-9]+)?$")]
         refs: String,
-        #[arg(long, default_value_t = 8)]
+        #[arg(long, default_value_t = 0)]
         adm_lang: u16,
         #[arg(long, default_value_t = 27)]
         country_num: u16,

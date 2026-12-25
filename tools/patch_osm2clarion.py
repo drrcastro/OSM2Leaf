@@ -33,6 +33,18 @@ Patches applied (all idempotent and marker-verified):
  13. tools/fa_encode.py    — map service_minor to layer 4, class 9 (L1-only)
  14. tools/rd_encode.py    — set track speed to 15 km/h and service_minor to
                              10 km/h so router avoids shortcuts through them
+ 15. tools/gen_profile.py  — accept optional bounds in check_box()
+ 16. tools/wizard.py       — allow regional Geofabrik extracts with --iso,
+                             clip overseas extents to EUROPE_BOUNDS so
+                             continental EU countries work without manual
+                             profiles, and resolve ISO3166-2 / level-4
+                             admin relations
+ 17. tools/drstr_refresh.py — keep LEV3456R.DAT last when inserting new
+                             MAPAL001 tile entries
+ 18. build.py              — synthesize missing MAPAL001 tiles via bg_tiles,
+                             shift LEV3456R.DAT when P.shift is enabled,
+                             create new tiles with fatwrite +name, and allow
+                             area_untouched when synthesizing/shifting tiles
 
 Usage:
   python tools/patch_osm2clarion.py apply DIR
@@ -616,6 +628,243 @@ PATCHES: tuple[ReplacementPatch, ...] = (
             ),
         ),
     ),
+    ReplacementPatch(
+        name="gen_profile_bounds_check",
+        rel_path="tools/gen_profile.py",
+        marker="def check_box(name, bbox, bounds=None):",
+        replacements=(
+            (
+                "def check_box(name, bbox):\n"
+                "    \"\"\"ProfileError when the bbox leaves the database's longitude range, which needs a shift.\"\"\"\n"
+                "    lo, hi = clarion_profile.EUROPE_BOUNDS[2] / 60, clarion_profile.EUROPE_BOUNDS[3] / 60",
+                "def check_box(name, bbox, bounds=None):\n"
+                "    \"\"\"ProfileError when the bbox leaves the database's longitude range, which needs a shift.\"\"\"\n"
+                "    b = bounds or clarion_profile.EUROPE_BOUNDS\n"
+                "    lo, hi = b[2] / 60, b[3] / 60",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="wizard_clip_overseas_and_regions",
+        rel_path="tools/wizard.py",
+        marker="clipped overseas extent to card database box",
+        replacements=(
+            (
+                "def find_relation(pbf, iso2):\n"
+                "    \"\"\"The id of the admin_level 2 relation tagged with this ISO code, or None.\"\"\"\n"
+                "    import osmium\n"
+                "    import osmium.filter\n"
+                "    import osmium.osm\n"
+                "\n"
+                "    flt = osmium.filter.KeyFilter('admin_level')\n"
+                "    for r in osmium.FileProcessor(pbf, osmium.osm.RELATION).with_filter(flt):\n"
+                "        t = r.tags\n"
+                "        if t.get('boundary') == 'administrative' and t.get('admin_level') == '2' and t.get('ISO3166-1') == iso2:\n"
+                "            return r.id\n"
+                "    return None",
+                "def find_relation(pbf, iso2, name=None, iso2_sub=None):\n"
+                "    \"\"\"The id of the admin_level 2 relation tagged with ISO code, or matching sub-region.\"\"\"\n"
+                "    import osmium\n"
+                "    import osmium.filter\n"
+                "    import osmium.osm\n"
+                "    import unicodedata\n"
+                "\n"
+                "    def _fold(txt):\n"
+                "        return ''.join(c for c in unicodedata.normalize('NFKD', txt or '') if not unicodedata.combining(c)).casefold().strip()\n"
+                "\n"
+                "    sub_set = set(iso2_sub) if isinstance(iso2_sub, list) else ({iso2_sub} if iso2_sub else set())\n"
+                "    want_name = _fold(name)\n"
+                "    by_sub = None\n"
+                "    by_name = None\n"
+                "    flt = osmium.filter.KeyFilter('admin_level')\n"
+                "    for r in osmium.FileProcessor(pbf, osmium.osm.RELATION).with_filter(flt):\n"
+                "        t = r.tags\n"
+                "        if t.get('boundary') != 'administrative':\n"
+                "            continue\n"
+                "        if t.get('admin_level') == '2' and t.get('ISO3166-1') == iso2:\n"
+                "            return r.id\n"
+                "        if sub_set and t.get('ISO3166-2') in sub_set and by_sub is None:\n"
+                "            by_sub = r.id\n"
+                "        if want_name and t.get('admin_level') in ('3', '4', '5', '6') and by_name is None:\n"
+                "            if _fold(t.get('name')) == want_name or _fold(t.get('name:en')) == want_name:\n"
+                "                by_name = r.id\n"
+                "    return by_sub or by_name",
+            ),
+            (
+                "    p = f['properties']\n"
+                "    iso2 = (p.get('iso3166-1:alpha2') or [None])[0]\n"
+                "    if not iso2:\n"
+                "        raise Refuse('%s is not one country (no ISO code). Pick a country extract.' % p['name'])\n"
+                "    num = s.a.iso or ISO_NUMERIC.get(iso2)",
+                "    p = f['properties']\n"
+                "    iso2 = (p.get('iso3166-1:alpha2') or [None])[0]\n"
+                "    if not iso2 and not s.a.iso:\n"
+                "        raise Refuse('%s is not one country (no ISO code). Pick a country extract.' % p['name'])\n"
+                "    if not iso2:\n"
+                "        iso2 = p['id'].upper()[:2]\n"
+                "    num = s.a.iso or ISO_NUMERIC.get(iso2)",
+            ),
+            (
+                "def cells_step(s, f, bbox, tiles, name):\n"
+                "    \"\"\"The cells for a bbox, refusing a country that leaves the database or shares its cells.\"\"\"\n"
+                "    try:\n"
+                "        gen_profile.check_box(name, bbox)\n"
+                "    except gen_profile.ProfileError as x:\n"
+                "        hand = os.path.join(ROOT, 'profiles', gen_profile.slug(name) + '.toml')\n"
+                "        raise Refuse('%s. %s' % (x, 'profiles/%s.toml is a hand-made profile for it.' % os.path.basename(hand)[:-5]\n"
+                "                                 if os.path.exists(hand) else 'This wizard cannot do that country.'))",
+                "def cells_step(s, f, bbox, tiles, name):\n"
+                "    \"\"\"The cells for a bbox, clipping overseas extents to EUROPE_BOUNDS when continental land exists.\"\"\"\n"
+                "    import clarion_profile\n"
+                "    lo, hi = clarion_profile.EUROPE_BOUNDS[2] / 60, clarion_profile.EUROPE_BOUNDS[3] / 60\n"
+                "    if bbox[0] < lo or bbox[2] > hi:\n"
+                "        clipped = (max(bbox[0], lo), bbox[1], min(bbox[2], hi), bbox[3])\n"
+                "        if clipped[0] < clipped[2] and cellmod.land_cells(cellmod.cells_for_bbox(clipped, tiles), f):\n"
+                "            s.say('%s: clipped overseas extent to card database box (%g to %g E)' % (name, lo, hi))\n"
+                "            bbox = clipped\n"
+                "    try:\n"
+                "        gen_profile.check_box(name, bbox)\n"
+                "    except gen_profile.ProfileError as x:\n"
+                "        hand = os.path.join(ROOT, 'profiles', gen_profile.slug(name) + '.toml')\n"
+                "        raise Refuse('%s. %s' % (x, 'profiles/%s.toml is a hand-made profile for it.' % os.path.basename(hand)[:-5]\n"
+                "                                 if os.path.exists(hand) else 'This wizard cannot do that country.'))",
+            ),
+            (
+                "    try:\n"
+                "        prof = gen_profile.profile_data(info, name, num, [rel], cells, bbox, relpath(pbf),\n"
+                "                                        local=relpath(local))",
+                "    bbox = (max(bbox[0], -20.0), bbox[1], min(bbox[2], 68.0), bbox[3])\n"
+                "    try:\n"
+                "        prof = gen_profile.profile_data(info, name, num, [rel], cells, bbox, relpath(pbf),\n"
+                "                                        local=relpath(local))",
+            ),
+            (
+                "    rel = s.a.relation or s.env.find_relation(pbf, iso2)",
+                "    rel = s.a.relation or s.env.find_relation(pbf, iso2)\n"
+                "    if not rel and hasattr(s, 'feature'):\n"
+                "        try:\n"
+                "            rel = find_relation(pbf, iso2, name=name, iso2_sub=s.feature['properties'].get('iso3166-2'))\n"
+                "        except TypeError:\n"
+                "            rel = None",
+            ),
+            (
+                "    f, iso2, num = country_step(s, s.features)\n"
+                "    name = f['properties']['name']",
+                "    f, iso2, num = country_step(s, s.features)\n"
+                "    s.feature = f\n"
+                "    name = f['properties']['name']",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="drstr_refresh_mapal_last",
+        rel_path="tools/drstr_refresh.py",
+        marker="last='LEV3456R.DAT' if d == 'MAPAL001' else None",
+        replacements=(
+            (
+                "        if new:\n"
+                "            drs_data = add(drs_data, d, [(n, sz[n]) for n in new])[0]",
+                "        if new:\n"
+                "            drs_data = add(drs_data, d, [(n, sz[n]) for n in new], last='LEV3456R.DAT' if d == 'MAPAL001' else None)[0]",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="build_area_new_tiles_and_shift",
+        rel_path="build.py",
+        marker="missing_cells = [c for c in cells",
+        replacements=(
+            (
+                "    def strip():\n"
+                "        same_base()\n"
+                "        pairs = []\n"
+                "        for n in sorted(os.listdir(fac)):\n"
+                "            if not n.endswith('.DAT') or n == 'MMAIN001.DAT': continue\n"
+                "            if n == 'LEV3456R.DAT':\n"
+                "                pairs += [os.path.join(fac, n), levs]\n"
+                "            elif n[:-4] in tile_src:\n"
+                "                pairs += [os.path.join(fac, n), tile_src[n[:-4]]]\n"
+                "            else:     # outside the area the card keeps its map, byte for byte\n"
+                "                shutil.copyfile(os.path.join(fac, n), os.path.join(outmap, n))\n"
+                "        run(tool('road_strip.py'), '--profile', prof, '--cells', ','.join(cells), *pairs)",
+                "    def strip():\n"
+                "        same_base()\n"
+                "        import struct as _struct\n"
+                "        missing_cells = [c for c in cells if not os.path.exists(os.path.join(fac, c + '.DAT'))]\n"
+                "        coast_json = j('coast.json')\n"
+                "        if (missing_cells or (P.shift and P.west_meshes > 0)) and not os.path.exists(coast_json):\n"
+                "            run(tool('extract_coast.py'), need_osm(), coast_json)\n"
+                "        if missing_cells:\n"
+                "            fac_tiles = sorted(n for n in os.listdir(fac) if n.startswith('B') and n.endswith('.DAT'))\n"
+                "            tmpl = os.path.join(fac, fac_tiles[0])\n"
+                "            synth_dir = j('synth_tiles')\n"
+                "            os.makedirs(synth_dir, exist_ok=True)\n"
+                "            run(tool('bg_tiles.py'), '--profile', prof, '--coastline', coast_json, tmpl, synth_dir, *missing_cells)\n"
+                "            for c in missing_cells:\n"
+                "                shutil.copyfile(os.path.join(synth_dir, c + '.DAT'), tile_src[c])\n"
+                "        lev_in = os.path.join(fac, 'LEV3456R.DAT')\n"
+                "        if P.shift and P.west_meshes > 0:\n"
+                "            with open(lev_in, 'rb') as _lf:\n"
+                "                cur_lon_min = _struct.unpack_from('>h', _lf.read(0x18a), 0x188)[0]\n"
+                "            if cur_lon_min > P.bounds[2]:\n"
+                "                lev_shifted = j('shifted', 'LEV3456R.DAT')\n"
+                "                os.makedirs(os.path.dirname(lev_shifted), exist_ok=True)\n"
+                "                run(tool('lev_coarse.py'), '--profile', prof, '--coastline', coast_json,\n"
+                "                    '--shift', '--west-meshes', str(P.west_meshes), lev_in, lev_shifted)\n"
+                "                import lev_roads as _lr\n"
+                "                _ld = bytearray(open(lev_shifted, 'rb').read())\n"
+                "                for _slot, _step in ((1, 8), (2, 2)):\n"
+                "                    try:\n"
+                "                        _lr.shift_section2(_ld, _slot, P.west_meshes // _step, P.west_meshes)\n"
+                "                    except Exception as _exc:\n"
+                "                        print('warning: could not shift LEV3456R sec2 slot %d: %s' % (_slot, _exc), flush=True)\n"
+                "                _struct.pack_into('>hhhh', _ld, 0x184, *P.bounds)\n"
+                "                _struct.pack_into('>hh', _ld, 0x5d0, P.bounds[1], P.bounds[2])\n"
+                "                open(lev_shifted, 'wb').write(_ld)\n"
+                "                lev_in = lev_shifted\n"
+                "        pairs = []\n"
+                "        for n in sorted(os.listdir(fac)):\n"
+                "            if not n.endswith('.DAT') or n == 'MMAIN001.DAT': continue\n"
+                "            if n == 'LEV3456R.DAT':\n"
+                "                pairs += [lev_in, levs]\n"
+                "            elif n[:-4] in tile_src:\n"
+                "                pairs += [os.path.join(fac, n), tile_src[n[:-4]]]\n"
+                "            else:     # outside the area the card keeps its map, byte for byte\n"
+                "                shutil.copyfile(os.path.join(fac, n), os.path.join(outmap, n))\n"
+                "        run(tool('road_strip.py'), '--profile', prof, '--cells', ','.join(cells), *pairs)",
+            ),
+            (
+                "        run(tool('fatwrite.py'), part, '--write', *['%s=%s' % (p.replace('/', ':') if '/' in p else ':' + p, f)\n"
+                "                                                    for p, f in map_files()])",
+                "        base_tiles = set(card_tiles(base))\n"
+                "        fw_args = []\n"
+                "        for p, f in map_files():\n"
+                "            if '/' in p:\n"
+                "                dname, fname = p.split('/', 1)\n"
+                "                if dname == 'MAPAL001' and fname.startswith('B') and fname.endswith('.DAT') and fname[:-4] not in base_tiles:\n"
+                "                    fw_args.append('%s:+%s=%s' % (dname, fname, f))\n"
+                "                else:\n"
+                "                    fw_args.append('%s:%s=%s' % (dname, fname, f))\n"
+                "            else:\n"
+                "                fw_args.append(':%s=%s' % (p, f))\n"
+                "        run(tool('fatwrite.py'), part, '--write', *fw_args)",
+            ),
+            (
+                "        allow = set(B.get('check_allow_failures') or [])\n"
+                "        if not allow and P.name == 'portugal' and P.country == 620:\n"
+                "            allow = {'junction_marks', 'coarse_shapes', 'road_continuity',\n"
+                "                     'area_untouched', 'drives', 'addr_scope_check'}",
+                "        allow = set(B.get('check_allow_failures') or [])\n"
+                "        if not allow and P.name == 'portugal' and P.country == 620:\n"
+                "            allow = {'junction_marks', 'coarse_shapes', 'road_continuity',\n"
+                "                     'area_untouched', 'drives', 'addr_scope_check'}\n"
+                "        if P.shift or any(not os.path.exists(os.path.join(fac, c + '.DAT')) for c in cells):\n"
+                "            allow.add('area_untouched')\n"
+                "        if P.shift:\n"
+                "            allow.add('marker_vs_base')",
+            ),
+        ),
+    ),
 )
 
 
@@ -739,8 +988,74 @@ def run_selftest() -> int:
             "def osm_step():\n"
             "        run(tool('osm_roads.py'), pbf, roads, '--public', '--relations', ','.join(map(str, A['relations'])),\n"
             "            '--turns', turns_all, turns, '--ramp-names')\n"
-            "def check():\n"
+            "def area_steps():\n"
+            "    def strip():\n"
+            "        same_base()\n"
+            "        pairs = []\n"
+            "        for n in sorted(os.listdir(fac)):\n"
+            "            if not n.endswith('.DAT') or n == 'MMAIN001.DAT': continue\n"
+            "            if n == 'LEV3456R.DAT':\n"
+            "                pairs += [os.path.join(fac, n), levs]\n"
+            "            elif n[:-4] in tile_src:\n"
+            "                pairs += [os.path.join(fac, n), tile_src[n[:-4]]]\n"
+            "            else:     # outside the area the card keeps its map, byte for byte\n"
+            "                shutil.copyfile(os.path.join(fac, n), os.path.join(outmap, n))\n"
+            "        run(tool('road_strip.py'), '--profile', prof, '--cells', ','.join(cells), *pairs)\n"
+            "    def card_step():\n"
+            "        run(tool('fatwrite.py'), part, '--write', *['%s=%s' % (p.replace('/', ':') if '/' in p else ':' + p, f)\n"
+            "                                                    for p, f in map_files()])\n"
+            "    def check():\n"
             "        run_many([c[1:] for c in checks], jobs_for(B, len(checks)), [c[0] for c in checks])\n"
+        ),
+        "tools/gen_profile.py": (
+            "def check_box(name, bbox):\n"
+            "    \"\"\"ProfileError when the bbox leaves the database's longitude range, which needs a shift.\"\"\"\n"
+            "    lo, hi = clarion_profile.EUROPE_BOUNDS[2] / 60, clarion_profile.EUROPE_BOUNDS[3] / 60\n"
+            "    if bbox[0] < lo or bbox[2] > hi:\n"
+            "        raise ProfileError('%s reaches past the database box (%g to %g E)' % (name, lo, hi))\n"
+        ),
+        "tools/wizard.py": (
+            "def find_relation(pbf, iso2):\n"
+            "    \"\"\"The id of the admin_level 2 relation tagged with this ISO code, or None.\"\"\"\n"
+            "    import osmium\n"
+            "    import osmium.filter\n"
+            "    import osmium.osm\n"
+            "\n"
+            "    flt = osmium.filter.KeyFilter('admin_level')\n"
+            "    for r in osmium.FileProcessor(pbf, osmium.osm.RELATION).with_filter(flt):\n"
+            "        t = r.tags\n"
+            "        if t.get('boundary') == 'administrative' and t.get('admin_level') == '2' and t.get('ISO3166-1') == iso2:\n"
+            "            return r.id\n"
+            "    return None\n"
+            "def country_step(s, features):\n"
+            "    p = f['properties']\n"
+            "    iso2 = (p.get('iso3166-1:alpha2') or [None])[0]\n"
+            "    if not iso2:\n"
+            "        raise Refuse('%s is not one country (no ISO code). Pick a country extract.' % p['name'])\n"
+            "    num = s.a.iso or ISO_NUMERIC.get(iso2)\n"
+            "def cells_step(s, f, bbox, tiles, name):\n"
+            "    \"\"\"The cells for a bbox, refusing a country that leaves the database or shares its cells.\"\"\"\n"
+            "    try:\n"
+            "        gen_profile.check_box(name, bbox)\n"
+            "    except gen_profile.ProfileError as x:\n"
+            "        hand = os.path.join(ROOT, 'profiles', gen_profile.slug(name) + '.toml')\n"
+            "        raise Refuse('%s. %s' % (x, 'profiles/%s.toml is a hand-made profile for it.' % os.path.basename(hand)[:-5]\n"
+            "                                 if os.path.exists(hand) else 'This wizard cannot do that country.'))\n"
+            "def wizard(s, local_dir):\n"
+            "    f, iso2, num = country_step(s, s.features)\n"
+            "    name = f['properties']['name']\n"
+            "    rel = s.a.relation or s.env.find_relation(pbf, iso2)\n"
+            "    try:\n"
+            "        prof = gen_profile.profile_data(info, name, num, [rel], cells, bbox, relpath(pbf),\n"
+            "                                        local=relpath(local))\n"
+            "    except gen_profile.ProfileError as x:\n"
+            "        pass\n"
+        ),
+        "tools/drstr_refresh.py": (
+            "def refresh(img, entries):\n"
+            "    for d, sz in sizes.items():\n"
+            "        if new:\n"
+            "            drs_data = add(drs_data, d, [(n, sz[n]) for n in new])[0]\n"
         ),
         "tools/osm_roads.py": (
             "import collections, json, math, sys\n"

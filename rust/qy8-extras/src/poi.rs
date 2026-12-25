@@ -60,7 +60,7 @@ pub struct NameRecord {
     pub house: String,
     pub items: Vec<u8>,
     pub refs: Vec<(u8, u8, u16)>,
-    pub tel_idx: Option<u16>,
+    pub tel_idx: Option<u32>,
     pub flags: u8,
 }
 
@@ -71,6 +71,7 @@ pub struct ParsedPoint {
     pub kw: usize,
     pub area: u16,
     pub nlevel: u8,
+    pub adm_lang: u16,
     pub names: Vec<Vec<u8>>,
     pub tels: Vec<Vec<u8>>,
 }
@@ -336,8 +337,7 @@ pub fn parse_name_record(nr: &[u8]) -> Result<NameRecord> {
     let items_len = nr[11] as usize * 2;
     let items = nr[o..o + items_len].to_vec();
     o += items_len;
-    let t0 = u16be(nr, o);
-    let t1 = u16be(nr, o + 2);
+    let tel_raw = u32be(nr, o);
     o += 4;
     let nlevel = nr[o];
     let nmlen = nr[o + 4] as usize * 2;
@@ -380,7 +380,7 @@ pub fn parse_name_record(nr: &[u8]) -> Result<NameRecord> {
         house,
         items,
         refs,
-        tel_idx: if t0 == 0xFFFF { None } else { Some(t1) },
+        tel_idx: if tel_raw == 0xFFFF_FFFF { None } else { Some(tel_raw) },
         flags: nr[0] >> 3,
     })
 }
@@ -424,14 +424,8 @@ pub fn encode_name_record(r: &NameRecord) -> Result<Vec<u8>> {
     }
     body.extend_from_slice(&r.items);
     match r.tel_idx {
-        Some(ti) => {
-            body.extend_from_slice(&0u16.to_be_bytes());
-            body.extend_from_slice(&ti.to_be_bytes());
-        }
-        None => {
-            body.extend_from_slice(&0xFFFFu16.to_be_bytes());
-            body.extend_from_slice(&0xFFFFu16.to_be_bytes());
-        }
+        Some(ti) => body.extend_from_slice(&ti.to_be_bytes()),
+        None => body.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()),
     }
     body.extend_from_slice(&[
         r.nlevel,
@@ -517,6 +511,32 @@ pub fn read_point_qy8(d: &[u8]) -> Result<ParsedPoint> {
     let tel_off = unaddr(u32be(&df, 0x106));
     let tel_tail = unaddr(u32be(&df, 0x168));
     let tels = read_frame_blocks(d, tel_off, tel_tail)?;
+    // Auto-detect ADM language type from slot 287 (falls back to 8 when absent)
+    let mut adm_lang = 8u16;
+    let s287 = u32be(d, 0x800 + 6 * 287);
+    if s287 != 0xFFFF_FFFF {
+        let dfo = unaddr(s287);
+        if dfo + 0xA0 <= d.len() {
+            let a_raw = u32be(&d[dfo..], 0x24);
+            let p_raw = u32be(&d[dfo..], 0x94);
+            if a_raw != 0xFFFF_FFFF && p_raw != 0xFFFF_FFFF {
+                if let Ok(adm_recs) = read_frame_blocks(d, unaddr(a_raw), unaddr(p_raw)) {
+                    if let Some(rec) = adm_recs.first() {
+                        if rec.len() >= 8 {
+                            let lv_len = rec[2] as usize;
+                            let loff = 6 + 2 * lv_len;
+                            if loff + 2 <= rec.len() {
+                                let detected = u16be(rec, loff);
+                                if detected > 0 {
+                                    adm_lang = detected;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Ok(ParsedPoint {
         prefix: d[..0x1100].to_vec(),
         df,
@@ -524,6 +544,7 @@ pub fn read_point_qy8(d: &[u8]) -> Result<ParsedPoint> {
         kw,
         area,
         nlevel,
+        adm_lang,
         names,
         tels,
     })
@@ -544,13 +565,14 @@ pub fn cmd_poi_check(stock_cmp: &Path, stock_ind: &Path) -> Result<()> {
         bail!("POI name record round-trip failed on {} / {} records", bad, pt.names.len());
     }
     println!(
-        "POI ROUNDTRIP OK: names={} tels={} kw={} cr={} nlevel={} area={} plain={} B",
+        "POI ROUNDTRIP OK: names={} tels={} kw={} cr={} nlevel={} area={} adm_lang={} plain={} B",
         pt.names.len(),
         pt.tels.len(),
         pt.kw,
         pt.cr,
         pt.nlevel,
         pt.area,
+        pt.adm_lang,
         raw.len()
     );
     Ok(())
@@ -1133,12 +1155,13 @@ pub fn build_poi_with_data(
     out.extend_from_slice(&ttail);
     out.resize(end, 0);
 
-    // 1. ADM frame (slots 280 & 287)
+    // 1. ADM frame (slots 280 & 287); adm_lang == 0 means auto-detect from stock POINT
+    let eff_lang = if adm_lang == 0 { pt.adm_lang } else { adm_lang };
     let mut adm_names = Vec::new();
     for (nm, lv, cat, _, _, _, _, _) in &parsed_names {
         if *cat == SETTLEMENT {
-            adm_names.push((nm.clone(), lv.iter().copied().take(2).collect::<Vec<_>>(), adm_lang));
-            adm_names.push((nm.clone(), lv.clone(), adm_lang));
+            adm_names.push((nm.clone(), lv.iter().copied().take(2).collect::<Vec<_>>(), eff_lang));
+            adm_names.push((nm.clone(), lv.clone(), eff_lang));
         }
     }
     let at_adm = out.len();

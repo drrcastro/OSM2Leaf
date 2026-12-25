@@ -12,6 +12,9 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(repo_root / "docs" / "maps" / "portugal-qy8.toml"), "docs/maps"),
+        (str(repo_root / "docs" / "maps" / "azores-qy8.toml"), "docs/maps"),
+        (str(repo_root / "docs" / "maps" / "madeira-qy8.toml"), "docs/maps"),
+        (str(repo_root / "docs" / "maps" / "canary-islands-qy8.toml"), "docs/maps"),
     ],
     hiddenimports=["qy8_sd", "qy8_map_pack", "drstr", "mesh_grid", "cerom"],
     hookspath=[],

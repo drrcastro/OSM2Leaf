@@ -127,6 +127,84 @@ _GEOFABRIK_ID_ISO2: dict[str, str] = {
     "northern-ireland": "GB",
 }
 
+# Bundled QY8 area profiles under docs/maps/ (matched by bare or europe/ ID).
+_BUNDLED_PROFILES: dict[str, str] = {
+    "portugal": "portugal-qy8.toml",
+    "europe/portugal": "portugal-qy8.toml",
+    "azores": "azores-qy8.toml",
+    "europe/azores": "azores-qy8.toml",
+    "madeira": "madeira-qy8.toml",
+    "europe/madeira": "madeira-qy8.toml",
+    "canary-islands": "canary-islands-qy8.toml",
+    "europe/canary-islands": "canary-islands-qy8.toml",
+}
+
+# Explicit bboxes (lat_min, lat_max, lon_min, lon_max) for island/sub-region targets
+# outside their parent country's mainland CountrySpec.bbox.
+_TARGET_EXTRA_BBOXES: dict[str, tuple[float, float, float, float]] = {
+    "azores": (36.8, 39.9, -31.6, -24.8),
+    "europe/azores": (36.8, 39.9, -31.6, -24.8),
+    "madeira": (32.3, 33.2, -17.5, -16.2),
+    "europe/madeira": (32.3, 33.2, -17.5, -16.2),
+    "canary-islands": (27.5, 29.5, -18.3, -13.3),
+    "europe/canary-islands": (27.5, 29.5, -18.3, -13.3),
+}
+
+_ISO2_NUMERIC: dict[str, int] = {
+    "AD": 20, "AL": 8, "AT": 40, "BA": 70, "BE": 56, "BG": 100, "BY": 112, "CH": 756,
+    "CY": 196, "CZ": 203, "DE": 276, "DK": 208, "EE": 233, "ES": 724, "FI": 246,
+    "FO": 234, "FR": 250, "GB": 826, "GR": 300, "HR": 191, "HU": 348, "IE": 372,
+    "IS": 352, "IT": 380, "LI": 438, "LT": 440, "LU": 442, "LV": 428, "MC": 492,
+    "MD": 498, "ME": 499, "MK": 807, "MT": 470, "NL": 528, "NO": 578, "PL": 616,
+    "PT": 620, "RO": 642, "RS": 688, "RU": 643, "SE": 752, "SI": 705, "SK": 703,
+    "SM": 674, "TR": 792, "UA": 804, "VA": 336,
+}
+
+# Per-country motorway/expressway reference regexes for qy8-extras FRWAY.
+_FRWAY_REFS: dict[str, str] = {
+    "PT": r"^(A|IC|IP|E)[0-9]+(-[0-9]+)?$",
+    "ES": r"^(AP|A|R|AG|C|M|E|GC|TF)-?[0-9]+(-[0-9]+)?$",
+    "FR": r"^(A|N|E)[0-9]+([a-z]|-[0-9]+)?$",
+    "DE": r"^(A|B|E) ?[0-9]+$",
+    "GB": r"^(M|A|E)[0-9]+(\(M\))?$",
+    "IE": r"^(M|N|E)[0-9]+$",
+    "IT": r"^(A|SS|RA|E)[0-9]+$",
+    "NL": r"^(A|N|E)[0-9]+$",
+    "BE": r"^(A|R|N|E)[0-9]+$",
+    "PL": r"^(A|S|DK|E)[0-9]+$",
+    "CH": r"^(A|E)[0-9]+$",
+    "AT": r"^(A|S|E)[0-9]+$",
+    "SE": r"^(E|Rv|Lv)?[0-9]+$",
+    "NO": r"^(E|Rv|Fv)?[0-9]+$",
+    "FI": r"^(E|Vt|Kt)?[0-9]+$",
+    "CZ": r"^(D|R|I|E)[0-9]+$",
+    "GR": r"^(A|EO|E)[0-9]+$",
+    "TR": r"^(O|D|E)-?[0-9]+$",
+}
+_DEFAULT_FRWAY_REFS = r"^(A|M|D|S|AP|IC|IP|E)-?[0-9]+(-[0-9]+)?$"
+
+
+def bundled_profile_for(node_id: str) -> Path | None:
+    """Return path to bundled QY8 profile TOML for ``node_id``, if any."""
+    fname = _BUNDLED_PROFILES.get(node_id.strip().lower())
+    if not fname:
+        return None
+    p = resource_path("docs", "maps", fname)
+    return p if p.is_file() else None
+
+
+def frway_refs_for(iso2: str) -> str:
+    return _FRWAY_REFS.get(iso2.upper(), _DEFAULT_FRWAY_REFS)
+
+
+def extra_bboxes_for(targets: list[RegionNode]) -> list[tuple[float, float, float, float]]:
+    out: list[tuple[float, float, float, float]] = []
+    for n in targets:
+        bb = _TARGET_EXTRA_BBOXES.get(n.id.strip().lower())
+        if bb is not None and bb not in out:
+            out.append(bb)
+    return out
+
 
 class CancelledError(RuntimeError):
     """Raised when the user cancels an active download or patch operation."""
@@ -508,6 +586,17 @@ def inspect_reference_image(path: Path) -> dict:
 
         p0_lba = sd.partitions[0]["lba_start"]
         p1_lba = sd.partitions[1]["lba_start"] if len(sd.partitions) > 1 else None
+        tile_count = 0
+        try:
+            mp = sd.find_entry("MAPAL001")
+            if mp is not None and mp["is_dir"]:
+                tile_count = sum(
+                    1
+                    for e in sd.list_dir(mp["cluster"])
+                    if not e["is_dir"] and e["name"].upper().startswith("B") and e["name"].upper().endswith(".DAT")
+                )
+        except Exception:
+            tile_count = 0
         return {
             "size_bytes": sd.size,
             "clarion_id": clarion_id,
@@ -516,6 +605,7 @@ def inspect_reference_image(path: Path) -> dict:
             "p0_lba": p0_lba,
             "p1_lba": p1_lba,
             "lba1_synced": lba1_synced,
+            "tile_count": tile_count,
         }
 
 
@@ -1131,7 +1221,7 @@ def extract_stock_extras_from_image(ref_img: Path, country_num: int, dst_dir: Pa
 # Fleet / multi-SD compiled map build cache
 # ---------------------------------------------------------------------------
 
-BUILD_CACHE_SCHEMA = 3
+BUILD_CACHE_SCHEMA = 4
 _CACHE_BACKEND_FILES = (
     "build.py",
     "tools/osm_roads.py",
@@ -1241,6 +1331,8 @@ def save_build_cache(
     countries: list[qy8_map_pack.CountrySpec],
     extras_overlay: Path | None,
     manifest: dict,
+    *,
+    extra_bboxes: list[tuple[float, float, float, float]] | None = None,
 ) -> Path:
     """Atomically save compiled ``MAPAL001/REFER001/REFER002/HOUSE001`` overlay for fleet reuse."""
     root = build_cache_root(cache_dir)
@@ -1266,7 +1358,7 @@ def save_build_cache(
                 kept_m = {
                     n.upper()
                     for n in qy8_map_pack.select_map_tiles(
-                        [e["name"] for e in all_m if not e["is_dir"]], countries
+                        [e["name"] for e in all_m if not e["is_dir"]], countries, extra_bboxes
                     )
                 }
                 for e in all_m:
@@ -1394,6 +1486,7 @@ def run_patch_pipeline(
     eff_cache_dir = cache_dir or default_cache_dir()
     countries = qy8_map_pack.parse_country_codes(",".join(supported_codes))
     speech_dirs = qy8_map_pack.parse_speech_dirs(None, countries)
+    extra_bboxes = extra_bboxes_for(targets)
     has_extras = extras.any_enabled()
     cur_step = [1]
     last_pct = [0.0]
@@ -1423,7 +1516,12 @@ def run_patch_pipeline(
                 _emit(f"Cache hit ({cache_key}) — reusing compiled maps & extras (skipping compilation)!")
                 _emit(f"Packing compact QY8 SD image ({', '.join(supported_codes)})...")
                 pack_res = qy8_map_pack.pack_image(
-                    ref_img, out_img, countries, speech_dirs, overlay_dir=cached_overlay
+                    ref_img,
+                    out_img,
+                    countries,
+                    speech_dirs,
+                    overlay_dir=cached_overlay,
+                    extra_bboxes=extra_bboxes,
                 )
                 pack_res["cache_hit"] = True
                 pack_res["cache_key"] = cache_key
@@ -1446,7 +1544,6 @@ def run_patch_pipeline(
         f"all_drivable={'on' if extras.all_drivable else 'off'})"
     )
 
-    pt_profile_host = resource_path("docs", "maps", "portugal-qy8.toml")
     stage_id = f"osm2leaf_gui_{os.getpid()}_{int(time.time())}"
     wsl_stage = f"/tmp/{stage_id}"
     native_stage: Path | None = None
@@ -1508,15 +1605,19 @@ def run_patch_pipeline(
                     check=True,
                     **_win_no_window_kwargs(),
                 )
-                if node.id in ("portugal", "europe/portugal") and pt_profile_host.is_file():
-                    profile_arg = win_to_wsl_path(pt_profile_host)
+                bundled_prof = bundled_profile_for(node.id)
+                if bundled_prof is not None:
+                    profile_arg = win_to_wsl_path(bundled_prof)
                 else:
                     _emit(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
-                    _run_o2c_init([
+                    init_args = [
                         "init", "--card", built_base_wsl, "--country", iso2,
                         "--osm", pbf_arg, "--out", step_out,
                         "--local-dir", local_arg, "--yes", "--no-doctor",
-                    ])
+                    ]
+                    if iso2 in _ISO2_NUMERIC:
+                        init_args += ["--iso", str(_ISO2_NUMERIC[iso2])]
+                    _run_o2c_init(init_args)
                     pr = subprocess.run(
                         ["wsl", "--", "bash", "-lc", f"ls '{local_arg}'/*.profile.toml 2>/dev/null | head -n 1"],
                         capture_output=True,
@@ -1555,15 +1656,19 @@ def run_patch_pipeline(
                 local_dir = native_stage / f"local_{idx}"
                 work_dir.mkdir(parents=True, exist_ok=True)
                 local_dir.mkdir(parents=True, exist_ok=True)
-                if node.id in ("portugal", "europe/portugal") and pt_profile_host.is_file():
-                    profile_arg = str(pt_profile_host)
+                bundled_prof = bundled_profile_for(node.id)
+                if bundled_prof is not None:
+                    profile_arg = str(bundled_prof)
                 else:
                     _emit(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
-                    _run_o2c_init([
+                    init_args = [
                         "init", "--card", built_base_native, "--country", iso2,
                         "--osm", pbf_arg, "--out", step_out,
                         "--local-dir", str(local_dir), "--yes", "--no-doctor",
-                    ])
+                    ]
+                    if iso2 in _ISO2_NUMERIC:
+                        init_args += ["--iso", str(_ISO2_NUMERIC[iso2])]
+                    _run_o2c_init(init_args)
                     gen_prof = _find_generated_profile(local_dir, iso2)
                     _inject_allow_failures(gen_prof)
                     profile_arg = str(gen_prof)
@@ -1600,14 +1705,13 @@ def run_patch_pipeline(
                             continue
                         country_spec = qy8_map_pack.COUNTRIES[iso2]
                         country_num = country_spec.ordinal
-                        if country_num in seen_ordinals:
-                            continue
+                        already_built_ord = country_num in seen_ordinals
                         seen_ordinals.add(country_num)
                         if os.environ.get("OSM2LEAF_STOCK_DIR") and len(step_work_dirs) == 1:
                             stock_dir = Path(os.environ["OSM2LEAF_STOCK_DIR"])
                             extracted_stock: dict[str, str] = {}
                         else:
-                            s_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_stock_{country_num:03d}_"))
+                            s_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_stock_{country_num:03d}_{ex_idx}_"))
                             stock_tmps.append(s_tmp)
                             _emit(f"Extracting stock REFER001/REFER002 files for country {country_num:03d} ({node.name})...")
                             extracted_stock = extract_stock_extras_from_image(ref_img, country_num, s_tmp)
@@ -1616,7 +1720,42 @@ def run_patch_pipeline(
                         prev_coord = overlay_tmp / "REFER002" / "COORD001.DAT"
                         if prev_coord.is_file():
                             shutil.copy2(prev_coord, stock_dir / "coord_stock.DAT")
-                        flags: list[str] = ["--country-num", str(country_num), "--house-mode", extras.house_mode]
+                        # When a second region shares the same country ordinal (e.g. Portugal + Azores),
+                        # chain from the previous pass's rebuilt outputs so both regions merge cleanly.
+                        if already_built_ord:
+                            import struct as _struct
+                            import zlib as _zlib
+
+                            chain_map = {
+                                f"REFER002/POINT{country_num:03d}.DAT": "ev_stock.DAT",
+                                f"REFER001/ZCODE{country_num:03d}.DAT.cmp": "zcode_stock.cmp",
+                                f"REFER001/ZCODE{country_num:03d}.DAT.ind": "zcode_stock.ind",
+                                f"REFER001/FRWAY{country_num:03d}.DAT.cmp": "frway_stock.cmp",
+                                f"REFER001/FRWAY{country_num:03d}.DAT.ind": "frway_stock.ind",
+                                f"REFER001/POINT{country_num:03d}.DAT.cmp": "point_stock.cmp",
+                                f"REFER001/POINT{country_num:03d}.DAT.ind": "point_stock.ind",
+                            }
+                            for rel_ov, dst_nm in chain_map.items():
+                                ov_f = overlay_tmp / rel_ov
+                                if ov_f.is_file():
+                                    shutil.copy2(ov_f, stock_dir / dst_nm)
+                            pcmp = stock_dir / "point_stock.cmp"
+                            pind = stock_dir / "point_stock.ind"
+                            if pcmp.is_file() and pind.is_file():
+                                ind_b = pind.read_bytes()
+                                cmp_b = pcmp.read_bytes()
+                                if len(ind_b) >= 16:
+                                    n_blk = _struct.unpack_from("<I", ind_b, 8)[0]
+                                    offs = list(_struct.unpack_from(f"<{n_blk}I", ind_b, 16)) + [len(cmp_b)]
+                                    (stock_dir / "point_stock.DAT").write_bytes(
+                                        b"".join(_zlib.decompress(cmp_b[offs[i] : offs[i + 1]]) for i in range(n_blk))
+                                    )
+                        flags: list[str] = [
+                            "--country-num", str(country_num),
+                            "--house-mode", extras.house_mode,
+                            "--adm-lang", "0",
+                            "--refs", frway_refs_for(iso2),
+                        ]
                         if extras.ev and (stock_dir / "ev_stock.DAT").is_file() and (stock_dir / "coord_stock.DAT").is_file():
                             flags.append("--ev")
                         if extras.zcode and (stock_dir / "zcode_stock.cmp").is_file():
@@ -1629,11 +1768,9 @@ def run_patch_pipeline(
                         has_work = any(f in flags for f in ("--ev", "--zcode", "--frway", "--poi")) or extras.house_mode != "off"
                         if not (has_work and (stock_dir / "point_stock.DAT").is_file()):
                             continue
-                        c_lat0, c_lat1, c_lon0, c_lon1 = country_spec.bbox
-                        if node.id in ("azores", "europe/azores"):
-                            bbox_arg = "-31.6,36.8,-24.8,39.9"
-                        else:
-                            bbox_arg = f"{c_lon0},{c_lat0},{c_lon1},{c_lat1}"
+                        extra_bb = _TARGET_EXTRA_BBOXES.get(node.id.strip().lower())
+                        c_lat0, c_lat1, c_lon0, c_lon1 = extra_bb if extra_bb is not None else country_spec.bbox
+                        bbox_arg = f"{c_lon0},{c_lat0},{c_lon1},{c_lat1}"
                         flags.append(f"--bbox={bbox_arg}")
                         if extras_backend["mode"] == "rust-wsl":
                             extra_paths: list[str] = []
@@ -1721,7 +1858,12 @@ def run_patch_pipeline(
                         proc_holder,
                     )
                     pack_res = qy8_map_pack.pack_image(
-                        pack_in_path, out_img, countries, speech_dirs, overlay_dir=overlay_arg
+                        pack_in_path,
+                        out_img,
+                        countries,
+                        speech_dirs,
+                        overlay_dir=overlay_arg,
+                        extra_bboxes=extra_bboxes,
                     )
                     if extras.use_build_cache and cache_key is not None:
                         _emit(f"Saving fleet build cache ({cache_key})...")
@@ -1733,6 +1875,7 @@ def run_patch_pipeline(
                                 countries,
                                 overlay_arg,
                                 {"base_db_info": ref_info.get("db_info"), "countries": supported_codes},
+                                extra_bboxes=extra_bboxes,
                             )
                         except Exception as cache_exc:
                             _emit(f"Warning: could not save build cache: {cache_exc}")
@@ -1741,7 +1884,12 @@ def run_patch_pipeline(
             else:
                 built_native_path = Path(built_base_native)
                 pack_res = qy8_map_pack.pack_image(
-                    built_native_path, out_img, countries, speech_dirs, overlay_dir=overlay_arg
+                    built_native_path,
+                    out_img,
+                    countries,
+                    speech_dirs,
+                    overlay_dir=overlay_arg,
+                    extra_bboxes=extra_bboxes,
                 )
                 if extras.use_build_cache and cache_key is not None:
                     _emit(f"Saving fleet build cache ({cache_key})...")
@@ -1753,6 +1901,7 @@ def run_patch_pipeline(
                             countries,
                             overlay_arg,
                             {"base_db_info": ref_info.get("db_info"), "countries": supported_codes},
+                            extra_bboxes=extra_bboxes,
                         )
                     except Exception as cache_exc:
                         _emit(f"Warning: could not save build cache: {cache_exc}")
@@ -2226,6 +2375,16 @@ def _run_gui() -> int:
             if not targets:
                 messagebox.showinfo("No map selected", "Select at least one country or region first.")
                 return
+
+            if self.ref_info and 0 < self.ref_info.get("tile_count", 0) < 30:
+                if not messagebox.askyesno(
+                    "Compact reference image detected",
+                    f"The selected reference image contains only {self.ref_info['tile_count']} map tile(s) "
+                    "(likely a previously packed image rather than the full 52-tile stock SD backup).\n\n"
+                    "Updating another country or region works best using your full stock SD backup as reference.\n\n"
+                    "Continue anyway?",
+                ):
+                    return
 
             subregions = [n for n in targets if n.parent_id is not None]
             if subregions:
@@ -2741,6 +2900,14 @@ def run_selftest() -> int:
         )
         freed = clear_build_cache(cdir)
         check("fleet_cache_clear", freed > 0 and build_cache_stats(cdir) == (0, 0))
+
+    # 16. Bundled island profiles, extra bboxes, and per-country FRWAY refs.
+    check("bundled_profile_azores", bundled_profile_for("azores") is not None and bundled_profile_for("europe/azores") is not None)
+    check("bundled_profile_madeira", bundled_profile_for("madeira") is not None)
+    check("bundled_profile_canary", bundled_profile_for("canary-islands") is not None)
+    az_n = RegionNode("europe/azores", "Azores", None, "http://x/az.pbf", "PT")
+    check("extra_bboxes_azores", extra_bboxes_for([az_n]) == [(36.8, 39.9, -31.6, -24.8)])
+    check("frway_refs_countries", frway_refs_for("PT") != frway_refs_for("DE") and frway_refs_for("ZZ") == _DEFAULT_FRWAY_REFS)
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
     return 0

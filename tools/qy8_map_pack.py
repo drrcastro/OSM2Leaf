@@ -154,7 +154,12 @@ def tile_intersects_bbox(
     )
 
 
-def select_map_tiles(available_names: list[str], countries: list[CountrySpec]) -> list[str]:
+def select_map_tiles(
+    available_names: list[str],
+    countries: list[CountrySpec],
+    extra_bboxes: list[tuple[float, float, float, float]] | None = None,
+) -> list[str]:
+    bboxes = [c.bbox for c in countries] + list(extra_bboxes or ())
     kept: list[str] = []
     for name in sorted(available_names):
         up = name.upper()
@@ -165,7 +170,7 @@ def select_map_tiles(available_names: list[str], countries: list[CountrySpec]) -
             tbox = mesh_grid.tile_box(up)
         except ValueError:
             continue
-        if any(tile_intersects_bbox(tbox, c.bbox) for c in countries):
+        if any(tile_intersects_bbox(tbox, b) for b in bboxes):
             kept.append(name)
     return kept
 
@@ -189,14 +194,19 @@ def house_cell_box(name: str) -> tuple[float, float, float, float]:
     return (lat_min, lat_min + 1.0 / 12.0, lon_min, lon_min + 1.0 / 8.0)
 
 
-def select_house_files(available_names: list[str], countries: list[CountrySpec]) -> list[str]:
+def select_house_files(
+    available_names: list[str],
+    countries: list[CountrySpec],
+    extra_bboxes: list[tuple[float, float, float, float]] | None = None,
+) -> list[str]:
+    bboxes = [c.bbox for c in countries] + list(extra_bboxes or ())
     kept: list[str] = []
     for name in sorted(available_names):
         try:
             hbox = house_cell_box(name)
         except ValueError:
             continue
-        if any(tile_intersects_bbox(hbox, c.bbox) for c in countries):
+        if any(tile_intersects_bbox(hbox, b) for b in bboxes):
             kept.append(name)
     return kept
 
@@ -328,6 +338,18 @@ def rebuild_mmain(
     out[MMAIN_LEVEL_OFF : MMAIN_LEVEL_OFF + len(rebuilt)] = rebuilt
     if MMAIN_LEVEL_OFF + len(rebuilt) < end:
         out[MMAIN_LEVEL_OFF + len(rebuilt) : end] = b"\x00" * (end - MMAIN_LEVEL_OFF - len(rebuilt))
+    # Propagate westernmost shifted database bounds (e.g. Azores 16 deg west shift)
+    if len(out) >= 0x5D4:
+        orig_bounds = struct.unpack_from(">hhhh", out, 0x184)
+        best_bounds = orig_bounds
+        for hdr in tile_headers:
+            if len(hdr) >= 0x18C:
+                tb = struct.unpack_from(">hhhh", hdr, 0x184)
+                if tb[0] > tb[1] and tb[3] > tb[2] and tb[2] < best_bounds[2]:
+                    best_bounds = tb
+        if best_bounds != orig_bounds:
+            struct.pack_into(">hhhh", out, 0x184, *best_bounds)
+            struct.pack_into(">hh", out, 0x5D0, best_bounds[1], best_bounds[2])
     return bytes(out)
 
 
@@ -792,6 +814,7 @@ def build_plan(
     no_traffic: bool = False,
     no_3d: bool = False,
     overlay_dir: Path | None = None,
+    extra_bboxes: list[tuple[float, float, float, float]] | None = None,
 ) -> dict:
     root_entries = src.list_dir(src.bpb["root_clus"])
     root_map = {e["name"].upper(): e for e in root_entries}
@@ -803,7 +826,7 @@ def build_plan(
         raise ValueError("source image missing MAPAL001/")
     mapal_all = src.list_dir(mapal_ent["cluster"])
     kept_tile_names = set(
-        n.upper() for n in select_map_tiles([e["name"] for e in mapal_all if not e["is_dir"]], countries)
+        n.upper() for n in select_map_tiles([e["name"] for e in mapal_all if not e["is_dir"]], countries, extra_bboxes)
     )
     mapal_entries = _merge_dir_with_overlay(
         [e for e in mapal_all if e["name"].upper() in kept_tile_names],
@@ -829,7 +852,7 @@ def build_plan(
     if "HOUSE001" in root_map:
         h_all = src.list_dir(root_map["HOUSE001"]["cluster"])
         kept_h_names = set(
-            n.upper() for n in select_house_files([e["name"] for e in h_all if not e["is_dir"]], countries)
+            n.upper() for n in select_house_files([e["name"] for e in h_all if not e["is_dir"]], countries, extra_bboxes)
         )
         house_entries = _merge_dir_with_overlay(
             [e for e in h_all if e["name"].upper() in kept_h_names],
@@ -951,6 +974,7 @@ def pack_image(
     no_traffic: bool = False,
     no_3d: bool = False,
     overlay_dir: Path | None = None,
+    extra_bboxes: list[tuple[float, float, float, float]] | None = None,
     free_mb: int = DEFAULT_FREE_MB,
     min_clusters: int = FAT32_MIN_CLUSTERS,
     align_sectors: int = ALIGN_SECTORS,
@@ -966,6 +990,7 @@ def pack_image(
             no_traffic=no_traffic,
             no_3d=no_3d,
             overlay_dir=overlay_dir,
+            extra_bboxes=extra_bboxes,
         )
         geom = _choose_fat32_geometry(
             plan["total_data_bytes"],
@@ -1330,6 +1355,31 @@ def run_selftest() -> int:
             a_ent = next(e for e in r1_node["entries"] if e["name"] == "ADDRE027.DAT")
             check("overlay_ind_size_drstr", a_ent["value"] == 12345, str(a_ent))
         check("overlay_result_ok", ov_res["kept_cmp_count"] == 1)
+
+        # extra_bboxes keeps Azores tiles and rebuild_mmain propagates shifted bounds
+        az_tiles = select_map_tiles(
+            ["B30R070R.DAT", "B38R070R.DAT", "B30R080R.DAT", "B38R080R.DAT", "B38R088R.DAT", "LEV3456R.DAT"],
+            pt,
+            extra_bboxes=[(36.8, 39.9, -31.6, -24.8)],
+        )
+        check(
+            "extra_bboxes_azores_tiles",
+            az_tiles == ["B30R070R.DAT", "B30R080R.DAT", "B38R070R.DAT", "B38R080R.DAT", "B38R088R.DAT", "LEV3456R.DAT"],
+            str(az_tiles),
+        )
+        m_std = bytearray(m_h2)
+        m_std.extend(b"\x00" * (0x600 - len(m_std)))
+        struct.pack_into(">hhhh", m_std, 0x184, 4800, 1280, -1200, 4080)
+        struct.pack_into(">hh", m_std, 0x5D0, 1280, -1200)
+        t_shift = bytearray(t_pt)
+        struct.pack_into(">hhhh", t_shift, 0x184, 4800, 1280, -2160, 3120)
+        m_shifted = rebuild_mmain(bytes(m_std), [bytes(t_shift)])
+        check(
+            "mmain_shifted_bounds",
+            struct.unpack_from(">hhhh", m_shifted, 0x184) == (4800, 1280, -2160, 3120)
+            and struct.unpack_from(">hh", m_shifted, 0x5D0) == (1280, -2160),
+            str(struct.unpack_from(">hhhh", m_shifted, 0x184)),
+        )
 
     print(f"qy8_map_pack selftest: {passed}/{passed} PASS")
     return 0
