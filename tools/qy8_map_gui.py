@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+import hashlib
 import http.server
 import json
 import os
@@ -717,10 +718,14 @@ def estimate_pipeline_progress(
     """Map pipeline log lines to an overall ``0.0..100.0`` completion percentage."""
     if line.startswith("Done — wrote "):
         return 100.0
+    if line.startswith("Cache hit "):
+        return 25.0
+    if line.startswith("Saving fleet build cache"):
+        return 96.0
     if line.startswith("Packing compact QY8 SD image"):
-        return 92.0
-    # Allocate [0..75%] across osm2clarion steps, [75..92%] extras, [92..100%] pack.
-    o2c_end = 75.0 if has_extras else 90.0
+        return 90.0
+    # Allocate [0..75%] across osm2clarion steps, [75..90%] extras, [90..100%] pack+cache.
+    o2c_end = 75.0 if has_extras else 88.0
     steps = max(1, total_steps)
     step_base = (max(1, step_idx) - 1) * (o2c_end / steps)
     step_span = o2c_end / steps
@@ -738,9 +743,9 @@ def estimate_pipeline_progress(
         return o2c_end + 2.0
     for marker, frac in _EXTRAS_PHASE_FRAC.items():
         if line.startswith(marker):
-            ex_span = 92.0 - o2c_end
+            ex_span = 90.0 - o2c_end
             ex_base = o2c_end + (max(1, step_idx) - 1) * (ex_span / steps)
-            return min(92.0, ex_base + (ex_span / steps) * frac)
+            return min(90.0, ex_base + (ex_span / steps) * frac)
     return None
 
 
@@ -796,13 +801,15 @@ def _candidate_native_backends(
 
 @dataclass
 class ExtrasOptions:
-    """User-selectable navigation extra layers to rebuild from OSM."""
+    """User-selectable navigation extra layers and road/cache options."""
 
     ev: bool = True
     poi: bool = True
     frway: bool = True
     zcode: bool = True
     house_mode: str = "cities"  # "off" | "cities" | "full"
+    all_drivable: bool = True
+    use_build_cache: bool = True
 
     def validate(self) -> None:
         if self.house_mode not in ("off", "cities", "full"):
@@ -987,6 +994,7 @@ def _stream_subprocess(
     cancel_event: threading.Event,
     proc_holder: list,
     cwd: str | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> list[str]:
     if cancel_event.is_set():
         raise CancelledError("patch cancelled")
@@ -996,6 +1004,8 @@ def _stream_subprocess(
         "PYTHONIOENCODING": "utf-8",
         "OSM2LEAF_HIDE_CONSOLE": "1",
     }
+    if extra_env:
+        env.update(extra_env)
     log_fh = None
     try:
         log_dir = default_cache_dir()
@@ -1117,6 +1127,238 @@ def extract_stock_extras_from_image(ref_img: Path, country_num: int, dst_dir: Pa
     return extracted
 
 
+# ---------------------------------------------------------------------------
+# Fleet / multi-SD compiled map build cache
+# ---------------------------------------------------------------------------
+
+BUILD_CACHE_SCHEMA = 2
+_CACHE_BACKEND_FILES = (
+    "build.py",
+    "tools/osm_roads.py",
+    "tools/fa_encode.py",
+    "tools/rd_encode.py",
+    "tools/lev_roads.py",
+)
+
+
+def build_cache_root(cache_dir: Path | None = None) -> Path:
+    return (cache_dir or default_cache_dir()) / "build_cache"
+
+
+def _backend_fingerprint(backend: dict | None) -> str:
+    """Hash patched osm2clarion sources on disk so upgrades auto-invalidate old caches."""
+    h = hashlib.sha256()
+    h.update(f"schema:{BUILD_CACHE_SCHEMA}".encode("ascii"))
+    if backend and backend.get("mode") == "native" and backend.get("dir"):
+        o2c_root = Path(backend["dir"])
+        for rel in _CACHE_BACKEND_FILES:
+            p = o2c_root / rel
+            if p.is_file():
+                h.update(rel.encode("ascii"))
+                h.update(p.read_bytes())
+    elif backend:
+        h.update(f"{backend.get('mode')}:{backend.get('dir')}".encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+def compute_build_cache_key(
+    ref_info: dict,
+    targets: list[RegionNode],
+    pbf_paths: list[Path],
+    extras: ExtrasOptions,
+    *,
+    backend: dict | None = None,
+) -> str | None:
+    """Compute a deterministic cache key for compiled OSM map + extras overlays.
+
+    Returns ``None`` if the reference image lacks a ``DB_INFO`` version stamp
+    (preventing unsafe cross-version reuse).
+    """
+    db_info = (ref_info.get("db_info") or "").strip()
+    if not db_info:
+        return None
+    supported_codes = sorted({n.iso2.upper() for n in targets if n.iso2 and n.iso2.upper() in qy8_map_pack.COUNTRIES})
+    if not supported_codes:
+        return None
+
+    target_entries = []
+    for node, pbf in zip(targets, pbf_paths):
+        st = Path(pbf).stat()
+        target_entries.append({
+            "id": node.id,
+            "iso2": (node.iso2 or "").upper(),
+            "pbf_name": Path(pbf).name,
+            "pbf_size": st.st_size,
+            "pbf_mtime_ns": st.st_mtime_ns,
+        })
+
+    payload = {
+        "schema": BUILD_CACHE_SCHEMA,
+        "base_db_info": db_info,
+        "countries": supported_codes,
+        "targets": target_entries,
+        "extras": {
+            "ev": bool(extras.ev),
+            "poi": bool(extras.poi),
+            "frway": bool(extras.frway),
+            "zcode": bool(extras.zcode),
+            "house_mode": extras.house_mode,
+        },
+        "all_drivable": bool(extras.all_drivable),
+        "backend_sig": _backend_fingerprint(backend),
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    code_tag = "-".join(supported_codes[:4])
+    if len(supported_codes) > 4:
+        code_tag += f"-plus{len(supported_codes) - 4}"
+    safe_db = re.sub(r"[^A-Za-z0-9._-]+", "_", db_info)
+    return f"{code_tag}_{safe_db}_{digest}"
+
+
+def load_build_cache(cache_dir: Path, key: str) -> Path | None:
+    """Return the cached ``overlay/`` directory for ``key`` if complete, else ``None``."""
+    entry = build_cache_root(cache_dir) / key
+    overlay = entry / "overlay"
+    if (entry / ".complete").is_file() and overlay.is_dir():
+        return overlay
+    return None
+
+
+def _stream_fat_to_file(sd: qy8_sd.Fat32Image, ent: dict, dest: Path) -> int:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    total = 0
+    with dest.open("wb") as out:
+        for chunk in qy8_map_pack._iter_src_file(sd, ent["cluster"], ent["size"]):
+            out.write(chunk)
+            total += len(chunk)
+    return total
+
+
+def save_build_cache(
+    cache_dir: Path,
+    key: str,
+    built_img: Path,
+    countries: list[qy8_map_pack.CountrySpec],
+    extras_overlay: Path | None,
+    manifest: dict,
+) -> Path:
+    """Atomically save compiled ``MAPAL001/REFER001/REFER002/HOUSE001`` overlay for fleet reuse."""
+    root = build_cache_root(cache_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    entry = root / key
+    tmp = root / f".{key}.{os.getpid()}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp, ignore_errors=True)
+    overlay = tmp / "overlay"
+    overlay.mkdir(parents=True, exist_ok=True)
+
+    ordinals = {c.ordinal for c in countries}
+    file_count = 0
+    total_bytes = 0
+    try:
+        with qy8_sd.Fat32Image(built_img) as sd:
+            root_map = {e["name"].upper(): e for e in sd.list_dir(sd.bpb["root_clus"])}
+
+            # 1. Compiled MAPAL001 tiles + LEV3456R.DAT for selected countries.
+            mapal_ent = root_map.get("MAPAL001")
+            if mapal_ent and mapal_ent["is_dir"]:
+                all_m = sd.list_dir(mapal_ent["cluster"])
+                kept_m = {
+                    n.upper()
+                    for n in qy8_map_pack.select_map_tiles(
+                        [e["name"] for e in all_m if not e["is_dir"]], countries
+                    )
+                }
+                for e in all_m:
+                    if not e["is_dir"] and e["name"].upper() in kept_m:
+                        total_bytes += _stream_fat_to_file(sd, e, overlay / "MAPAL001" / e["name"])
+                        file_count += 1
+
+            # 2. Compiled REFER001 country files + global index tables (ICODE001/COORD/ZIPFR).
+            r1_ent = root_map.get("REFER001")
+            if r1_ent and r1_ent["is_dir"]:
+                for e in sd.list_dir(r1_ent["cluster"]):
+                    if not e["is_dir"] and qy8_map_pack.should_keep_refer_file(e["name"], ordinals):
+                        total_bytes += _stream_fat_to_file(sd, e, overlay / "REFER001" / e["name"])
+                        file_count += 1
+
+            # 3. Compiled REFER002 (EV charging stations + COORD001).
+            r2_ent = root_map.get("REFER002")
+            if r2_ent and r2_ent["is_dir"]:
+                for e in sd.list_dir(r2_ent["cluster"]):
+                    if not e["is_dir"]:
+                        total_bytes += _stream_fat_to_file(sd, e, overlay / "REFER002" / e["name"])
+                        file_count += 1
+
+        # 4. Merge Rust/Python extras overlay on top (REFER001/REFER002/HOUSE001/MAPAL001).
+        if extras_overlay is not None and extras_overlay.is_dir():
+            for sub in ("MAPAL001", "REFER001", "REFER002", "HOUSE001"):
+                src_sub = extras_overlay / sub
+                if not src_sub.is_dir():
+                    continue
+                dst_sub = overlay / sub
+                dst_sub.mkdir(parents=True, exist_ok=True)
+                for fp in src_sub.iterdir():
+                    if fp.is_file():
+                        dst_fp = dst_sub / fp.name
+                        prev_sz = dst_fp.stat().st_size if dst_fp.is_file() else None
+                        shutil.copy2(fp, dst_fp)
+                        new_sz = dst_fp.stat().st_size
+                        if prev_sz is None:
+                            file_count += 1
+                            total_bytes += new_sz
+                        else:
+                            total_bytes += new_sz - prev_sz
+
+        meta = {
+            **manifest,
+            "cache_key": key,
+            "created_at": int(time.time()),
+            "file_count": file_count,
+            "total_bytes": total_bytes,
+        }
+        (tmp / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        (tmp / ".complete").write_text("ok\n", encoding="utf-8")
+
+        if entry.exists():
+            shutil.rmtree(entry, ignore_errors=True)
+        os.replace(tmp, entry)
+        return entry / "overlay"
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def build_cache_stats(cache_dir: Path | None = None) -> tuple[int, int]:
+    """Return ``(entry_count, total_bytes)`` stored in the fleet build cache."""
+    root = build_cache_root(cache_dir)
+    if not root.is_dir():
+        return 0, 0
+    entries = 0
+    total = 0
+    for child in root.iterdir():
+        if not child.is_dir():
+            continue
+        if (child / ".complete").is_file():
+            entries += 1
+        for dirpath, _dirnames, filenames in os.walk(child):
+            for fn in filenames:
+                try:
+                    total += (Path(dirpath) / fn).stat().st_size
+                except OSError:
+                    pass
+    return entries, total
+
+
+def clear_build_cache(cache_dir: Path | None = None) -> int:
+    """Delete all cached fleet builds and return the number of bytes freed."""
+    _, before = build_cache_stats(cache_dir)
+    root = build_cache_root(cache_dir)
+    if root.is_dir():
+        shutil.rmtree(root, ignore_errors=True)
+    return before
+
+
 def run_patch_pipeline(
     ref_img: Path,
     out_img: Path,
@@ -1127,12 +1369,13 @@ def run_patch_pipeline(
     proc_holder: list,
     extras: ExtrasOptions | None = None,
     on_percent: Callable[[float], None] | None = None,
+    cache_dir: Path | None = None,
 ) -> dict:
     """Compile selected OSM PBFs via osm2clarion and pack a compact QY8 SD image."""
     ref_img = Path(ref_img)
     out_img = Path(out_img)
     validate_output_path(ref_img, out_img)
-    inspect_reference_image(ref_img)
+    ref_info = inspect_reference_image(ref_img)
     if extras is None:
         extras = ExtrasOptions()
     extras.validate()
@@ -1148,18 +1391,10 @@ def run_patch_pipeline(
             f"({', '.join(iso_codes) or 'unknown'})"
         )
 
-    backend = detect_osm2clarion_backend()
-    extras_backend = detect_extras_backend()
-    mode = backend["mode"]
-    o2c_dir = backend["dir"]
-    o2c_py = backend["python"]
+    eff_cache_dir = cache_dir or default_cache_dir()
+    countries = qy8_map_pack.parse_country_codes(",".join(supported_codes))
+    speech_dirs = qy8_map_pack.parse_speech_dirs(None, countries)
     has_extras = extras.any_enabled()
-    on_progress(f"Using {mode} osm2clarion at {o2c_dir} (extras: {extras_backend['mode']})")
-
-    pt_profile_host = resource_path("docs", "maps", "portugal-qy8.toml")
-    stage_id = f"osm2leaf_gui_{os.getpid()}_{int(time.time())}"
-    wsl_stage = f"/tmp/{stage_id}"
-    native_stage: Path | None = None
     cur_step = [1]
     last_pct = [0.0]
 
@@ -1171,12 +1406,60 @@ def run_patch_pipeline(
                 last_pct[0] = est
                 on_percent(est)
 
+    # Probe backend first so the cache key reflects the exact installed patches.
+    backend: dict | None = None
+    backend_err: Exception | None = None
+    try:
+        backend = detect_osm2clarion_backend()
+    except Exception as exc:
+        backend_err = exc
+
+    cache_key: str | None = None
+    if extras.use_build_cache and not os.environ.get("OSM2LEAF_OVERLAY_DIR"):
+        cache_key = compute_build_cache_key(ref_info, targets, pbf_paths, extras, backend=backend)
+        if cache_key is not None:
+            cached_overlay = load_build_cache(eff_cache_dir, cache_key)
+            if cached_overlay is not None:
+                _emit(f"Cache hit ({cache_key}) — reusing compiled maps & extras (skipping compilation)!")
+                _emit(f"Packing compact QY8 SD image ({', '.join(supported_codes)})...")
+                pack_res = qy8_map_pack.pack_image(
+                    ref_img, out_img, countries, speech_dirs, overlay_dir=cached_overlay
+                )
+                pack_res["cache_hit"] = True
+                pack_res["cache_key"] = cache_key
+                _emit(
+                    f"Done — wrote {out_img.name} ({_fmt_bytes(pack_res['output_bytes'])}) [from fleet cache]"
+                )
+                return pack_res
+
+    if backend is None:
+        assert backend_err is not None
+        raise backend_err
+
+    extras_backend = detect_extras_backend()
+    mode = backend["mode"]
+    o2c_dir = backend["dir"]
+    o2c_py = backend["python"]
+    road_env = {"OSM2LEAF_ALL_DRIVABLE": "1" if extras.all_drivable else "0"}
+    on_progress(
+        f"Using {mode} osm2clarion at {o2c_dir} (extras: {extras_backend['mode']}, "
+        f"all_drivable={'on' if extras.all_drivable else 'off'})"
+    )
+
+    pt_profile_host = resource_path("docs", "maps", "portugal-qy8.toml")
+    stage_id = f"osm2leaf_gui_{os.getpid()}_{int(time.time())}"
+    wsl_stage = f"/tmp/{stage_id}"
+    native_stage: Path | None = None
+
     def _run_o2c(args: list[str]) -> list[str]:
         if mode == "wsl":
-            cmd = ["wsl", "--", o2c_py, f"{o2c_dir}/build.py", *args]
-            return _stream_subprocess(cmd, _emit, cancel_event, proc_holder)
+            cmd = [
+                "wsl", "--", "env", f"OSM2LEAF_ALL_DRIVABLE={road_env['OSM2LEAF_ALL_DRIVABLE']}",
+                o2c_py, f"{o2c_dir}/build.py", *args,
+            ]
+            return _stream_subprocess(cmd, _emit, cancel_event, proc_holder, extra_env=road_env)
         cmd = [o2c_py, str(Path(o2c_dir) / "build.py"), *args]
-        return _stream_subprocess(cmd, _emit, cancel_event, proc_holder, cwd=o2c_dir)
+        return _stream_subprocess(cmd, _emit, cancel_event, proc_holder, cwd=o2c_dir, extra_env=road_env)
 
     def _run_o2c_init(init_args: list[str]) -> None:
         try:
@@ -1297,8 +1580,6 @@ def run_patch_pipeline(
             raise CancelledError("patch cancelled")
 
         # Pack compact QY8 SD image (automatically syncs LBA 1 CLARION ID MBR).
-        countries = qy8_map_pack.parse_country_codes(",".join(supported_codes))
-        speech_dirs = qy8_map_pack.parse_speech_dirs(None, countries)
         overlay_arg: Path | None = None
         overlay_tmp: Path | None = None
         stock_tmps: list[Path] = []
@@ -1442,12 +1723,41 @@ def run_patch_pipeline(
                     pack_res = qy8_map_pack.pack_image(
                         pack_in_path, out_img, countries, speech_dirs, overlay_dir=overlay_arg
                     )
+                    if extras.use_build_cache and cache_key is not None:
+                        _emit(f"Saving fleet build cache ({cache_key})...")
+                        try:
+                            save_build_cache(
+                                eff_cache_dir,
+                                cache_key,
+                                pack_in_path,
+                                countries,
+                                overlay_arg,
+                                {"base_db_info": ref_info.get("db_info"), "countries": supported_codes},
+                            )
+                        except Exception as cache_exc:
+                            _emit(f"Warning: could not save build cache: {cache_exc}")
                 finally:
                     shutil.rmtree(pack_in_path.parent, ignore_errors=True)
             else:
+                built_native_path = Path(built_base_native)
                 pack_res = qy8_map_pack.pack_image(
-                    Path(built_base_native), out_img, countries, speech_dirs, overlay_dir=overlay_arg
+                    built_native_path, out_img, countries, speech_dirs, overlay_dir=overlay_arg
                 )
+                if extras.use_build_cache and cache_key is not None:
+                    _emit(f"Saving fleet build cache ({cache_key})...")
+                    try:
+                        save_build_cache(
+                            eff_cache_dir,
+                            cache_key,
+                            built_native_path,
+                            countries,
+                            overlay_arg,
+                            {"base_db_info": ref_info.get("db_info"), "countries": supported_codes},
+                        )
+                    except Exception as cache_exc:
+                        _emit(f"Warning: could not save build cache: {cache_exc}")
+            pack_res["cache_hit"] = False
+            pack_res["cache_key"] = cache_key
         finally:
             if overlay_tmp is not None:
                 shutil.rmtree(overlay_tmp, ignore_errors=True)
@@ -1517,11 +1827,15 @@ def _run_gui() -> int:
             self.opt_frway = tk.BooleanVar(value=True)
             self.opt_zcode = tk.BooleanVar(value=True)
             self.opt_house = tk.StringVar(value="cities")
+            self.opt_all_drivable = tk.BooleanVar(value=True)
+            self.opt_use_cache = tk.BooleanVar(value=True)
+            self.cache_label_var = tk.StringVar(value="Cache: empty")
             self._filter_placeholder_active = True
             self._last_log_was_dl_pct = False
 
             self._build_ui()
             self._populate_tree()
+            self._refresh_cache_label()
             self._start_catalog_refresh()
 
         def _build_ui(self) -> None:
@@ -1566,8 +1880,8 @@ def _run_gui() -> int:
             self.tree.bind("<Button-1>", self._on_tree_click)
             self.tree.bind("<space>", self._on_tree_space)
 
-            # 2b. Selectable Map Extras (with estimated time guidance)
-            extras_frame = ttk.LabelFrame(outer, text="Map Extras", padding=8)
+            # 2b. Selectable Map Options & Extras
+            extras_frame = ttk.LabelFrame(outer, text="Map Options & Extras", padding=8)
             extras_frame.pack(fill=tk.X, pady=(0, 8))
             checks_row = ttk.Frame(extras_frame)
             checks_row.pack(fill=tk.X, pady=(0, 4))
@@ -1577,7 +1891,7 @@ def _run_gui() -> int:
             ttk.Checkbutton(checks_row, text="Postcodes (<1 min)", variable=self.opt_zcode).pack(side=tk.LEFT)
 
             house_row = ttk.Frame(extras_frame)
-            house_row.pack(fill=tk.X)
+            house_row.pack(fill=tk.X, pady=(0, 4))
             ttk.Label(house_row, text="Buildings (max zoom):").pack(side=tk.LEFT, padx=(0, 8))
             house_combo = ttk.Combobox(
                 house_row,
@@ -1588,6 +1902,27 @@ def _run_gui() -> int:
             )
             house_combo.pack(side=tk.LEFT, padx=(0, 8))
             ttk.Label(house_row, text="off | cities (~2 min, recommended) | full country (~2 min)").pack(side=tk.LEFT)
+
+            fleet_row = ttk.Frame(extras_frame)
+            fleet_row.pack(fill=tk.X)
+            ttk.Checkbutton(
+                fleet_row,
+                text="All drivable roads (tracks, parking & private)",
+                variable=self.opt_all_drivable,
+            ).pack(side=tk.LEFT, padx=(0, 14))
+            ttk.Checkbutton(
+                fleet_row,
+                text="Reuse build cache (fleet mode)",
+                variable=self.opt_use_cache,
+            ).pack(side=tk.LEFT, padx=(0, 8))
+            self.clear_cache_btn = ttk.Button(
+                fleet_row,
+                text="Clear Cache",
+                command=self._on_clear_cache,
+                width=11,
+            )
+            self.clear_cache_btn.pack(side=tk.RIGHT)
+            ttk.Label(fleet_row, textvariable=self.cache_label_var).pack(side=tk.RIGHT, padx=(0, 8))
 
             # 2c. Progress bar & live activity log
             prog_frame = ttk.LabelFrame(outer, text="Progress & Log", padding=8)
@@ -1668,6 +2003,32 @@ def _run_gui() -> int:
             self.log_text.configure(state=tk.DISABLED)
             self._last_log_was_dl_pct = False
 
+        def _refresh_cache_label(self) -> None:
+            def _update() -> None:
+                cnt, sz = build_cache_stats(self.cache_dir)
+                if cnt == 0 and sz == 0:
+                    self.cache_label_var.set("Cache: empty")
+                else:
+                    self.cache_label_var.set(f"Cache: {cnt} build(s), {_fmt_bytes(sz)}")
+            self.root.after(0, _update)
+
+        def _on_clear_cache(self) -> None:
+            if self.busy:
+                return
+            cnt, sz = build_cache_stats(self.cache_dir)
+            if cnt == 0 and sz == 0:
+                messagebox.showinfo("Build cache empty", "There are no cached fleet builds to clear.")
+                return
+            if not messagebox.askyesno(
+                "Clear build cache",
+                f"Delete {cnt} cached fleet build(s) ({_fmt_bytes(sz)})?\n"
+                "Downloaded OSM .pbf extracts will be kept.",
+            ):
+                return
+            freed = clear_build_cache(self.cache_dir)
+            self._refresh_cache_label()
+            self._set_status(f"Cleared fleet build cache ({_fmt_bytes(freed)} freed)")
+
         def _on_open_log(self) -> None:
             log_path = self.cache_dir / "last_patch.log"
             if not log_path.is_file():
@@ -1689,6 +2050,7 @@ def _run_gui() -> int:
                 self.download_btn.configure(state=state)
                 self.patch_btn.configure(state=state)
                 self.ref_entry.configure(state=state)
+                self.clear_cache_btn.configure(state=state)
             self.root.after(0, _apply)
 
         def _current_query(self) -> str:
@@ -1913,6 +2275,8 @@ def _run_gui() -> int:
                 frway=bool(self.opt_frway.get()),
                 zcode=bool(self.opt_zcode.get()),
                 house_mode=self.opt_house.get(),
+                all_drivable=bool(self.opt_all_drivable.get()),
+                use_build_cache=bool(self.opt_use_cache.get()),
             )
             self.cancel_event.clear()
             self._set_progress(0.0)
@@ -1938,6 +2302,7 @@ def _run_gui() -> int:
                         self.proc_holder,
                         extras=extras,
                         on_percent=self._set_progress,
+                        cache_dir=self.cache_dir,
                     )
                     self._set_progress(100.0)
                 except CancelledError:
@@ -1945,6 +2310,7 @@ def _run_gui() -> int:
                 except Exception as exc:
                     self._set_status(f"Patch error: {exc}")
                 finally:
+                    self._refresh_cache_label()
                     self._set_busy(False)
 
             threading.Thread(target=worker, daemon=True).start()
@@ -2278,6 +2644,103 @@ def run_selftest() -> int:
     )
     nw = _win_no_window_kwargs()
     check("win_no_window_type", isinstance(nw, dict) and (os.name != "nt" or "creationflags" in nw), str(nw))
+
+    # 15. Fleet build cache: key determinism, invalidation, save/load, and Car #2 repack!
+    with tempfile.TemporaryDirectory() as td:
+        import struct
+
+        td_p = Path(td)
+        cdir = td_p / "cache"
+        pbf_a = td_p / "pt.pbf"
+        pbf_a.write_bytes(b"PBF-V1")
+        node_pt = RegionNode("europe/portugal", "Portugal", None, "http://x/pt.pbf", "PT")
+        ref_2018 = {"db_info": "GEURX-30-106-100"}
+        ref_2017 = {"db_info": "GEURX-30-105-100"}
+        k1 = compute_build_cache_key(ref_2018, [node_pt], [pbf_a], ExtrasOptions())
+        k2 = compute_build_cache_key(ref_2018, [node_pt], [pbf_a], ExtrasOptions())
+        k_2017 = compute_build_cache_key(ref_2017, [node_pt], [pbf_a], ExtrasOptions())
+        k_strict = compute_build_cache_key(ref_2018, [node_pt], [pbf_a], ExtrasOptions(all_drivable=False))
+        k_no_db = compute_build_cache_key({"db_info": ""}, [node_pt], [pbf_a], ExtrasOptions())
+        check("fleet_cache_key_stable", k1 is not None and k1 == k2 and k1.startswith("PT_GEURX-30-106-100_"), str(k1))
+        check("fleet_cache_key_invalidates", k1 != k_2017 and k1 != k_strict and k_no_db is None)
+
+        # Build a synthetic compiled Car #1 image, save to fleet cache, then repack Car #2 via cache hit!
+        def _make_synth_card(path: Path, tile_payload: bytes, p1_tag: bytes) -> None:
+            p0_lba = 64
+            geom = qy8_map_pack._choose_fat32_geometry(2 * 1024 * 1024, 256 * 1024, min_clusters=16, align_sectors=8)
+            hdr = bytearray(0x400)
+            hdr[0xE0 : 0xE0 + 42] = "DATA VERSION 18/02/05/01".encode("utf-16-be")[:42]
+            struct.pack_into(">H", hdr, qy8_map_pack.MMAIN_LEVEL_OFF, 1)
+            hdr[qy8_map_pack.MMAIN_LEVEL_OFF + 2 : qy8_map_pack.MMAIN_LEVEL_OFF + 8] = bytes([1, 1, 0, 1, 0, 1])
+            with path.open("wb") as fh:
+                pre = bytearray(p0_lba * qy8_sd.SECTOR)
+                pre[0x1FE:0x200] = b"\x55\xaa"
+                struct.pack_into("<B3xB3xII", pre, 446, 0, 0x0C, p0_lba, geom["total_sectors"])
+                struct.pack_into("<B3xB3xII", pre, 446 + 16, 0, 0x0C, p0_lba + geom["total_sectors"], 16)
+                pre[0x200:0x20A] = b"CLARION ID"
+                pre[0x200 + 446 : 0x200 + 512] = pre[446:512]
+                fh.write(pre)
+                b = qy8_map_pack.Fat32Builder(fh, p0_lba, geom)
+                mp = b.mkdir(b.root_clus, "MAPAL001")
+                r1 = b.mkdir(b.root_clus, "REFER001")
+                r2 = b.mkdir(b.root_clus, "REFER002")
+                hs = b.mkdir(b.root_clus, "HOUSE001")
+                dv = b.mkdir(b.root_clus, "VER_INFO")
+                b.add_file_bytes(mp, "B38R070R.DAT", bytes(hdr) + tile_payload)
+                b.add_file_bytes(mp, "LEV3456R.DAT", bytes(hdr) + tile_payload)
+                b.add_file_bytes(r1, "ICODE001.DAT", b"ICODE")
+                b.add_file_bytes(r1, "ADDRE027.DAT.cmp", b"ADDR_" + tile_payload)
+                b.add_file_bytes(r1, "ADDRE027.DAT.ind", struct.pack("<IIII", len(tile_payload) + 5, len(tile_payload) + 5, 1, 0))
+                b.add_file_bytes(r2, "POINT027.DAT", b"EV_STOCK")
+                b.add_file_bytes(hs, "B3E706D4.DAT", b"H_STOCK")
+                b.add_file_bytes(dv, "DB_INFO.TXT", b"GEURX-30-106-100 | 0100 | 18-04\n")
+                b.add_file_bytes(b.root_clus, "MMAIN001.DAT", bytes(hdr))
+                b.finalize()
+                p1_blk = bytearray(16 * qy8_sd.SECTOR)
+                p1_blk[0 : len(p1_tag)] = p1_tag
+                fh.seek((p0_lba + geom["total_sectors"]) * qy8_sd.SECTOR)
+                fh.write(p1_blk)
+
+        car1_built = td_p / "car1_built.img"
+        car2_ref = td_p / "car2_ref.img"
+        car2_out = td_p / "car2_out.img"
+        _make_synth_card(car1_built, b"COMPILED_2026_OSM", b"CAR1_P1")
+        _make_synth_card(car2_ref, b"OLD_2018_STOCK", b"CAR2_UNIQUE_P1")
+
+        extras_ov = td_p / "extras_ov"
+        (extras_ov / "REFER002").mkdir(parents=True)
+        (extras_ov / "HOUSE001").mkdir(parents=True)
+        (extras_ov / "REFER002" / "POINT027.DAT").write_bytes(b"EV_2026_RUST")
+        (extras_ov / "HOUSE001" / "B3E706D4.DAT").write_bytes(b"HOUSE_2026_RUST")
+
+        pt_specs = qy8_map_pack.parse_country_codes("PT")
+        assert k1 is not None
+        save_build_cache(cdir, k1, car1_built, pt_specs, extras_ov, {"countries": ["PT"]})
+        loaded = load_build_cache(cdir, k1)
+        check("fleet_cache_saved_and_loaded", loaded is not None and (loaded / "MAPAL001" / "B38R070R.DAT").is_file())
+        cnt, sz = build_cache_stats(cdir)
+        check("fleet_cache_stats", cnt == 1 and sz > 0, str((cnt, sz)))
+
+        # Repack Car #2 directly from Car #2's reference + cached overlay (no osm2clarion!).
+        qy8_map_pack.pack_image(
+            car2_ref, car2_out, pt_specs, set(), overlay_dir=loaded, min_clusters=16, align_sectors=8
+        )
+        with qy8_sd.Fat32Image(car2_out) as sd2:
+            b38_bytes = sd2.read_file("MAPAL001/B38R070R.DAT") or b""
+            ev_bytes = sd2.read_file("REFER002/POINT027.DAT") or b""
+            hs_bytes = sd2.read_file("HOUSE001/B3E706D4.DAT") or b""
+            sd2.fh.seek(sd2.partitions[1]["byte_offset"])
+            p1_head = sd2.fh.read(14)
+        check(
+            "fleet_cache_car2_repack_exact",
+            b38_bytes.endswith(b"COMPILED_2026_OSM")
+            and ev_bytes == b"EV_2026_RUST"
+            and hs_bytes == b"HOUSE_2026_RUST"
+            and p1_head == b"CAR2_UNIQUE_P1",
+            str((b38_bytes[-20:], ev_bytes, hs_bytes, p1_head)),
+        )
+        freed = clear_build_cache(cdir)
+        check("fleet_cache_clear", freed > 0 and build_cache_stats(cdir) == (0, 0))
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
     return 0

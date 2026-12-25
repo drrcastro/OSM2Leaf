@@ -26,6 +26,13 @@ Patches applied (all idempotent and marker-verified):
  10. tools/fa_encode.py    — map road/pedestrian classes and set QY8 X08-03
                              UTC timezone offset on FA w[19] and L1 shape w[5]
  11. tools/rd_encode.py    — add default speeds for road (30) and pedestrian (15)
+ 12. tools/osm_roads.py    — support all-drivable mode (tracks, driveways,
+                             parking aisles, private access via
+                             --all-drivable / OSM2LEAF_ALL_DRIVABLE=1) tagged
+                             with low-priority service_minor class
+ 13. tools/fa_encode.py    — map service_minor to layer 4, class 9 (L1-only)
+ 14. tools/rd_encode.py    — set track speed to 15 km/h and service_minor to
+                             10 km/h so router avoids shortcuts through them
 
 Usage:
   python tools/patch_osm2clarion.py apply DIR
@@ -488,6 +495,127 @@ PATCHES: tuple[ReplacementPatch, ...] = (
             ),
         ),
     ),
+    ReplacementPatch(
+        name="osm_roads_all_drivable",
+        rel_path="tools/osm_roads.py",
+        marker="OSM2LEAF_ALL_DRIVABLE",
+        replacements=(
+            (
+                "import collections, json, math, re, sys",
+                "import collections, json, math, os, re, sys",
+            ),
+            (
+                "KEEP = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+                "        'living_street', 'service', 'road', 'pedestrian',\n"
+                "        'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}",
+                "KEEP = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',\n"
+                "        'living_street', 'service', 'track', 'road', 'pedestrian',\n"
+                "        'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}",
+            ),
+            (
+                "def keep(tags, hw=None):\n"
+                "    \"\"\"Why a way is left out, or None to keep it.\"\"\"\n"
+                "    if hw is None: hw = tags.get('highway')\n"
+                "    if hw == 'service':\n"
+                "        if tags.get('service') in SERVICE_NOT: return 'service=' + tags['service']\n"
+                "    elif hw == 'pedestrian':\n"
+                "        if tags.get('motor_vehicle') not in PEDESTRIAN_OPEN and tags.get('motorcar') not in PEDESTRIAN_OPEN:\n"
+                "            return 'pedestrian, no car access'\n"
+                "    elif hw == 'ferry':\n"
+                "        pass   # already gated on motor_vehicle/motorcar=yes by ferry_hw\n"
+                "    elif hw not in DRIVE:\n"
+                "        return 'not a road class'\n"
+                "    if closed_to_cars(tags):\n"
+                "        return 'closed to cars'\n"
+                "    if tags.get('area') == 'yes': return 'area'\n"
+                "    return None",
+                "_MINOR_SERVICES = {'parking_aisle', 'driveway', 'drive-through', 'parking'}\n"
+                "_MINOR_PRIVATE_HW = {'service', 'residential', 'unclassified', 'living_street', 'road', 'track'}\n"
+                "\n"
+                "\n"
+                "def effective_hw(tags, hw, all_drivable=False):\n"
+                "    \"\"\"Downgrade driveways/parking aisles/private ways to low-speed service_minor.\"\"\"\n"
+                "    if not all_drivable:\n"
+                "        return hw\n"
+                "    if hw == 'service' and tags.get('service') in _MINOR_SERVICES:\n"
+                "        return 'service_minor'\n"
+                "    if closed_to_cars(tags) and hw in _MINOR_PRIVATE_HW:\n"
+                "        return 'service_minor'\n"
+                "    return hw\n"
+                "\n"
+                "\n"
+                "def keep(tags, hw=None, all_drivable=False):\n"
+                "    \"\"\"Why a way is left out, or None to keep it.\"\"\"\n"
+                "    if hw is None: hw = tags.get('highway')\n"
+                "    if hw == 'service':\n"
+                "        svc = tags.get('service')\n"
+                "        if svc == 'emergency_access': return 'service=emergency_access'\n"
+                "        if not all_drivable and svc in SERVICE_NOT: return 'service=' + svc\n"
+                "    elif hw == 'track':\n"
+                "        if not all_drivable: return 'not a road class'\n"
+                "    elif hw == 'pedestrian':\n"
+                "        if tags.get('motor_vehicle') not in PEDESTRIAN_OPEN and tags.get('motorcar') not in PEDESTRIAN_OPEN:\n"
+                "            return 'pedestrian, no car access'\n"
+                "    elif hw == 'ferry':\n"
+                "        pass   # already gated on motor_vehicle/motorcar=yes by ferry_hw\n"
+                "    elif hw not in DRIVE:\n"
+                "        return 'not a road class'\n"
+                "    if not all_drivable and closed_to_cars(tags):\n"
+                "        return 'closed to cars'\n"
+                "    if tags.get('area') == 'yes': return 'area'\n"
+                "    return None",
+            ),
+            (
+                "def select(pbf, inside, cross, public=True, g=None, country=None):",
+                "def select(pbf, inside, cross, public=True, g=None, country=None, all_drivable=False):",
+            ),
+            (
+                "            r = keep(t, hw) if public else (None if hw in KEEP or hw == 'ferry' else 'not a road class')\n"
+                "            if r: why[r] += 1; return\n"
+                "            found.append((w.id, dict(t), hw, [(n.lon, n.lat) for n in w.nodes if n.location.valid()]))",
+                "            r = keep(t, hw, all_drivable=all_drivable) if public else (None if hw in KEEP or hw == 'ferry' else 'not a road class')\n"
+                "            if r: why[r] += 1; return\n"
+                "            found.append((w.id, dict(t), effective_hw(t, hw, all_drivable=all_drivable), [(n.lon, n.lat) for n in w.nodes if n.location.valid()]))",
+            ),
+            (
+                "    ways, why = select(pbf, inside, cross, public='--public' in argv, g=g, country=country)",
+                "    all_drivable = ('--all-drivable' in argv) or (os.environ.get('OSM2LEAF_ALL_DRIVABLE', '1') == '1')\n"
+                "    ways, why = select(pbf, inside, cross, public='--public' in argv, g=g, country=country, all_drivable=all_drivable)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="fa_encode_service_minor",
+        rel_path="tools/fa_encode.py",
+        marker="'service_minor':  ((4, 9), 7, 7),",
+        replacements=(
+            (
+                "    'service':        ((4, 9), 7, 7),\n"
+                "    'track':          ((4, 9), 7, 7),",
+                "    'service':        ((4, 9), 7, 7),\n"
+                "    'service_minor':  ((4, 9), 7, 7),\n"
+                "    'track':          ((4, 9), 7, 7),",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="rd_encode_track_and_minor_speeds",
+        rel_path="tools/rd_encode.py",
+        marker="'service_minor': 10,",
+        replacements=(
+            (
+                "    'service': 30,\n"
+                "    'track': 30,\n"
+                "    'road': 30,\n"
+                "    'pedestrian': 15,",
+                "    'service': 30,\n"
+                "    'service_minor': 10,\n"
+                "    'track': 15,\n"
+                "    'road': 30,\n"
+                "    'pedestrian': 15,",
+            ),
+        ),
+    ),
 )
 
 
@@ -664,6 +792,11 @@ def run_selftest() -> int:
             "    d = {k: t[k] for k in DEST if k in t}\n"
             "    return d or None\n"
             "def select(pbf, inside, cross, public=True, g=None):\n"
+            "    class _H:\n"
+            "        def way(self, w):\n"
+            "            r = keep(t, hw) if public else (None if hw in KEEP or hw == 'ferry' else 'not a road class')\n"
+            "            if r: why[r] += 1; return\n"
+            "            found.append((w.id, dict(t), hw, [(n.lon, n.lat) for n in w.nodes if n.location.valid()]))\n"
             "    for wid, t, hw, pts in []:\n"
             "        ow = oneway(t); d = dest_tags(t); ln = lane_tags(t)\n"
             "        for r in runs:\n"
@@ -760,6 +893,7 @@ def run_selftest() -> int:
         ns_roads: dict[str, object] = {}
         exec((root / "tools/osm_roads.py").read_text(encoding="utf-8"), ns_roads)
         keep_fn = ns_roads["keep"]
+        eff_fn = ns_roads["effective_hw"]
         norm_fn = ns_roads["normalize_ref"]
         dest_fn = ns_roads["dest_tags"]
         check("keep_unnamed_public_service", keep_fn({"highway": "service"}) is None)
@@ -768,6 +902,18 @@ def run_selftest() -> int:
         check("drop_parking_aisle", keep_fn({"highway": "service", "service": "parking_aisle"}) == "service=parking_aisle")
         check("drop_emergency", keep_fn({"highway": "service", "service": "emergency_access"}) == "service=emergency_access")
         check("drop_private_service", keep_fn({"highway": "service", "access": "private"}) == "closed to cars")
+        check("drop_track_strict", keep_fn({"highway": "track"}, all_drivable=False) == "not a road class")
+        check("all_drivable_keeps_track", keep_fn({"highway": "track"}, all_drivable=True) is None)
+        check("all_drivable_keeps_driveway", keep_fn({"highway": "service", "service": "driveway"}, all_drivable=True) is None)
+        check("all_drivable_keeps_parking", keep_fn({"highway": "service", "service": "parking_aisle"}, all_drivable=True) is None)
+        check("all_drivable_keeps_private", keep_fn({"highway": "residential", "access": "private"}, all_drivable=True) is None)
+        check("all_drivable_drops_emergency", keep_fn({"highway": "service", "service": "emergency_access"}, all_drivable=True) == "service=emergency_access")
+        check("all_drivable_drops_footway", keep_fn({"highway": "footway"}, all_drivable=True) == "not a road class")
+        check("all_drivable_drops_plain_pedestrian", keep_fn({"highway": "pedestrian"}, all_drivable=True) == "pedestrian, no car access")
+        check("eff_hw_driveway_minor", eff_fn({"highway": "service", "service": "driveway"}, "service", True) == "service_minor")
+        check("eff_hw_private_minor", eff_fn({"highway": "residential", "access": "private"}, "residential", True) == "service_minor")
+        check("eff_hw_public_service", eff_fn({"highway": "service"}, "service", True) == "service")
+        check("eff_hw_public_track", eff_fn({"highway": "track"}, "track", True) == "track")
         check("keep_road", keep_fn({"highway": "road"}) is None)
         check("drop_plain_pedestrian", keep_fn({"highway": "pedestrian"}) == "pedestrian, no car access")
         check("keep_pedestrian_destination", keep_fn({"highway": "pedestrian", "motor_vehicle": "destination"}) is None)
@@ -788,7 +934,12 @@ def run_selftest() -> int:
         build_fn = ns_fa["build_record"]
         check("tz_pt_uk_ie", (tz_fn(620), tz_fn(826), tz_fn(372)) == (0, 0, 0))
         check("tz_de_fi_tr", (tz_fn(276), tz_fn(246), tz_fn(792)) == (4, 8, 12))
-        check("fa_classes_added", ns_fa["CLASSES"]["road"] == ((5, 8), 7, 7) and ns_fa["CLASSES"]["pedestrian"] == ((4, 9), 7, 7))
+        check(
+            "fa_classes_added",
+            ns_fa["CLASSES"]["road"] == ((5, 8), 7, 7)
+            and ns_fa["CLASSES"]["pedestrian"] == ((4, 9), 7, 7)
+            and ns_fa["CLASSES"]["service_minor"] == ((4, 9), 7, 7),
+        )
         w_pt, sh_pt = build_fn(1, country=620, chains=[None], lc=[(4, 9)], styles=[None], dirs=[None], uppers=[()])
         check("fa_qy8_pt_w19_w5", w_pt[19] == 0x8100 and sh_pt[0][3] == 0x8000, f"w19={w_pt[19]:#x} w5={sh_pt[0][3]:#x}")
         w_de, sh_de = build_fn(1, country=276, chains=[None], lc=[(4, 9)], styles=[None], dirs=[None], uppers=[()])
@@ -800,7 +951,13 @@ def run_selftest() -> int:
 
         ns_rd: dict[str, object] = {}
         exec((root / "tools/rd_encode.py").read_text(encoding="utf-8"), ns_rd)
-        check("rd_speeds_added", ns_rd["SPEED_KMH"]["road"] == 30 and ns_rd["SPEED_KMH"]["pedestrian"] == 15)
+        check(
+            "rd_speeds_added",
+            ns_rd["SPEED_KMH"]["road"] == 30
+            and ns_rd["SPEED_KMH"]["pedestrian"] == 15
+            and ns_rd["SPEED_KMH"]["track"] == 15
+            and ns_rd["SPEED_KMH"]["service_minor"] == 10,
+        )
 
     # Negative control: missing file must raise FileNotFoundError.
     with tempfile.TemporaryDirectory() as td:
