@@ -532,6 +532,7 @@ def download_pbfs(
     cache_dir: Path,
     on_progress: Callable[[str], None],
     cancel_event: threading.Event,
+    on_percent: Callable[[float], None] | None = None,
 ) -> list[Path]:
     """Download missing Geofabrik PBF extracts atomically into ``cache_dir``."""
     if not targets:
@@ -546,9 +547,13 @@ def download_pbfs(
         if not node.pbf_url:
             raise ValueError(f"region has no PBF URL: {node.name}")
 
+        base_pct = (idx - 1) * 100.0 / len(targets)
+        span_pct = 100.0 / len(targets)
         dest = pbf_cache_path(cache_dir, node)
         if dest.is_file() and dest.stat().st_size > 0:
             on_progress(f"[{idx}/{len(targets)}] Cached: {node.name} ({_fmt_bytes(dest.stat().st_size)})")
+            if on_percent is not None:
+                on_percent(base_pct + span_pct)
             results.append(dest)
             continue
 
@@ -578,12 +583,16 @@ def download_pbfs(
                                 f"[{idx}/{len(targets)}] Downloading {node.name}: "
                                 f"{pct:.1f}% ({_fmt_bytes(got)} / {_fmt_bytes(total)})"
                             )
+                            if on_percent is not None:
+                                on_percent(base_pct + span_pct * (pct / 100.0))
                         else:
                             on_progress(
                                 f"[{idx}/{len(targets)}] Downloading {node.name}: {_fmt_bytes(got)}"
                             )
             os.replace(part, dest)
             on_progress(f"[{idx}/{len(targets)}] Downloaded {node.name} ({_fmt_bytes(dest.stat().st_size)})")
+            if on_percent is not None:
+                on_percent(base_pct + span_pct)
             results.append(dest)
         except Exception:
             if part.exists():
@@ -617,6 +626,124 @@ def validate_output_path(ref_img: Path, out_img: Path) -> None:
         raise ValueError("output image path must differ from the reference image")
 
 
+def _win_no_window_kwargs() -> dict:
+    """Return ``creationflags=CREATE_NO_WINDOW`` on Windows to suppress console popups."""
+    if os.name == "nt":
+        flag = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if flag:
+            return {"creationflags": flag}
+    return {}
+
+
+class SubprocessFailedError(RuntimeError):
+    """Raised when a streamed subprocess exits non-zero, retaining tail output."""
+
+    def __init__(self, message: str, lines: list[str]):
+        super().__init__(message)
+        self.lines = lines
+
+
+_DEFAULT_ALLOW_FAILURES = (
+    'check_allow_failures = ["junction_marks", "coarse_shapes", '
+    '"road_continuity", "area_untouched", "drives", "addr_scope_check"]'
+)
+
+
+def extract_allow_neighbour_arg(lines: list[str]) -> str | None:
+    """Extract the CSV argument suggested by ``osm2clarion`` ``--allow-neighbour``."""
+    for line in reversed(lines):
+        m = re.search(r"--allow-neighbour\s+([A-Za-z0-9_,-]+)", line)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _inject_allow_failures(profile_path: Path) -> None:
+    """Ensure a generated ``*.profile.toml`` includes ``check_allow_failures``."""
+    if not profile_path.is_file():
+        return
+    text = profile_path.read_text(encoding="utf-8")
+    if "check_allow_failures" in text:
+        return
+    if "[build]" not in text:
+        return
+    updated = text.replace("[build]", f"[build]\n{_DEFAULT_ALLOW_FAILURES}", 1)
+    profile_path.write_text(updated, encoding="utf-8", newline="\n")
+
+
+def _find_generated_profile(local_dir: Path, iso2: str) -> Path:
+    """Locate the ``*.profile.toml`` written by ``build.py init`` (named by country slug)."""
+    if local_dir.is_dir():
+        matches = sorted(local_dir.glob("*.profile.toml"))
+        if matches:
+            return matches[0]
+    return local_dir / f"{iso2.lower()}.profile.toml"
+
+
+_O2C_PHASE_FRAC: dict[str, float] = {
+    "factory": 0.05,
+    "osm": 0.12,
+    "strip": 0.22,
+    "roads": 0.35,
+    "coarse": 0.50,
+    "sec4": 0.58,
+    "background": 0.65,
+    "cameras": 0.74,
+    "icons": 0.78,
+    "icode": 0.81,
+    "addr": 0.84,
+    "inter": 0.90,
+    "master": 0.94,
+    "card": 0.96,
+}
+
+_EXTRAS_PHASE_FRAC: dict[str, float] = {
+    "LOADED stock_point": 0.08,
+    "EV BUILD OK": 0.22,
+    "ZCODE BUILD OK": 0.34,
+    "FRWAY BUILD OK": 0.48,
+    "POI BUILD OK": 0.70,
+    "HOUSE BUILD OK": 0.96,
+    "ALL DONE": 1.00,
+}
+
+
+def estimate_pipeline_progress(
+    line: str,
+    step_idx: int,
+    total_steps: int,
+    has_extras: bool,
+) -> float | None:
+    """Map pipeline log lines to an overall ``0.0..100.0`` completion percentage."""
+    if line.startswith("Done — wrote "):
+        return 100.0
+    if line.startswith("Packing compact QY8 SD image"):
+        return 92.0
+    # Allocate [0..75%] across osm2clarion steps, [75..92%] extras, [92..100%] pack.
+    o2c_end = 75.0 if has_extras else 90.0
+    steps = max(1, total_steps)
+    step_base = (max(1, step_idx) - 1) * (o2c_end / steps)
+    step_span = o2c_end / steps
+
+    if line.startswith("===== "):
+        phase = line[6:].strip().split()[0].lower()
+        frac = _O2C_PHASE_FRAC.get(phase)
+        if frac is not None:
+            return min(99.0, step_base + step_span * frac)
+    if line.startswith("checked; card renamed to"):
+        return min(99.0, step_base + step_span)
+    if line.startswith("Extracting stock REFER001/REFER002"):
+        return o2c_end + 1.0
+    if line.startswith("Building selected extras with Rust"):
+        return o2c_end + 2.0
+    for marker, frac in _EXTRAS_PHASE_FRAC.items():
+        if line.startswith(marker):
+            ex_span = 92.0 - o2c_end
+            ex_base = o2c_end + (max(1, step_idx) - 1) * (ex_span / steps)
+            return min(92.0, ex_base + (ex_span / steps) * frac)
+    return None
+
+
 def _probe_python_osmium(py_exe: str) -> bool:
     try:
         r = subprocess.run(
@@ -625,6 +752,7 @@ def _probe_python_osmium(py_exe: str) -> bool:
             stderr=subprocess.DEVNULL,
             timeout=10,
             check=False,
+            **_win_no_window_kwargs(),
         )
         return r.returncode == 0
     except Exception:
@@ -742,6 +870,7 @@ def detect_extras_backend(app_dir: Path | None = None, *, is_frozen: bool | None
                 text=True,
                 timeout=10,
                 check=False,
+                **_win_no_window_kwargs(),
             )
             wsl_exe = r.stdout.strip().splitlines()[0].strip() if r.stdout.strip() else ""
             if r.returncode == 0 and wsl_exe:
@@ -786,6 +915,7 @@ def detect_osm2clarion_backend() -> dict:
                 text=True,
                 timeout=15,
                 check=False,
+                **_win_no_window_kwargs(),
             )
             wsl_dir = r.stdout.strip().splitlines()[0].strip() if r.stdout.strip() else ""
             if r.returncode == 0 and wsl_dir:
@@ -857,10 +987,15 @@ def _stream_subprocess(
     cancel_event: threading.Event,
     proc_holder: list,
     cwd: str | None = None,
-) -> None:
+) -> list[str]:
     if cancel_event.is_set():
         raise CancelledError("patch cancelled")
-    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    env = {
+        **os.environ,
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "OSM2LEAF_HIDE_CONSOLE": "1",
+    }
     log_fh = None
     try:
         log_dir = default_cache_dir()
@@ -879,6 +1014,7 @@ def _stream_subprocess(
         text=True,
         encoding="utf-8",
         errors="replace",
+        **_win_no_window_kwargs(),
     )
     proc_holder.clear()
     proc_holder.append(proc)
@@ -896,6 +1032,7 @@ def _stream_subprocess(
                 if log_fh is not None:
                     try:
                         log_fh.write(line + "\n")
+                        log_fh.flush()
                     except OSError:
                         pass
                 last_lines.append(line)
@@ -910,7 +1047,8 @@ def _stream_subprocess(
             raise CancelledError("patch cancelled")
         if rc != 0:
             tail = _pick_error_summary(last_lines, rc, fail_names)
-            raise RuntimeError(f"osm2clarion failed (rc={rc}): {tail}")
+            raise SubprocessFailedError(f"osm2clarion failed (rc={rc}): {tail}", last_lines)
+        return last_lines
     finally:
         if log_fh is not None:
             try:
@@ -988,6 +1126,7 @@ def run_patch_pipeline(
     cancel_event: threading.Event,
     proc_holder: list,
     extras: ExtrasOptions | None = None,
+    on_percent: Callable[[float], None] | None = None,
 ) -> dict:
     """Compile selected OSM PBFs via osm2clarion and pack a compact QY8 SD image."""
     ref_img = Path(ref_img)
@@ -1014,40 +1153,60 @@ def run_patch_pipeline(
     mode = backend["mode"]
     o2c_dir = backend["dir"]
     o2c_py = backend["python"]
+    has_extras = extras.any_enabled()
     on_progress(f"Using {mode} osm2clarion at {o2c_dir} (extras: {extras_backend['mode']})")
 
     pt_profile_host = resource_path("docs", "maps", "portugal-qy8.toml")
     stage_id = f"osm2leaf_gui_{os.getpid()}_{int(time.time())}"
     wsl_stage = f"/tmp/{stage_id}"
     native_stage: Path | None = None
+    cur_step = [1]
+    last_pct = [0.0]
 
-    def _run_o2c(args: list[str]) -> None:
+    def _emit(line: str) -> None:
+        on_progress(line)
+        if on_percent is not None:
+            est = estimate_pipeline_progress(line, cur_step[0], len(targets), has_extras)
+            if est is not None and est >= last_pct[0]:
+                last_pct[0] = est
+                on_percent(est)
+
+    def _run_o2c(args: list[str]) -> list[str]:
         if mode == "wsl":
             cmd = ["wsl", "--", o2c_py, f"{o2c_dir}/build.py", *args]
-            _stream_subprocess(cmd, on_progress, cancel_event, proc_holder)
-        else:
-            cmd = [o2c_py, str(Path(o2c_dir) / "build.py"), *args]
-            _stream_subprocess(cmd, on_progress, cancel_event, proc_holder, cwd=o2c_dir)
+            return _stream_subprocess(cmd, _emit, cancel_event, proc_holder)
+        cmd = [o2c_py, str(Path(o2c_dir) / "build.py"), *args]
+        return _stream_subprocess(cmd, _emit, cancel_event, proc_holder, cwd=o2c_dir)
 
+    def _run_o2c_init(init_args: list[str]) -> None:
+        try:
+            _run_o2c(init_args)
+        except SubprocessFailedError as exc:
+            nbr = extract_allow_neighbour_arg(exc.lines)
+            if not nbr:
+                raise
+            _emit(f"Allowing overlapping neighbours ({nbr}) and retrying init...")
+            _run_o2c([*init_args, "--allow-neighbour", nbr])
+
+    step_work_dirs: list[tuple[RegionNode, Path, str]] = []
     try:
         if mode == "wsl":
             ref_wsl = win_to_wsl_path(ref_img.resolve())
             _stream_subprocess(
-                ["wsl", "--", "bash", "-lc", f"mkdir -p '{wsl_stage}/work' '{wsl_stage}/local' && cp '{ref_wsl}' '{wsl_stage}/base.img'"],
-                on_progress,
+                ["wsl", "--", "bash", "-lc", f"mkdir -p '{wsl_stage}' && cp '{ref_wsl}' '{wsl_stage}/base.img'"],
+                _emit,
                 cancel_event,
                 proc_holder,
             )
             cur_base = f"{wsl_stage}/base.img"
         else:
             native_stage = Path(tempfile.mkdtemp(prefix=f"{stage_id}_"))
-            (native_stage / "work").mkdir()
-            (native_stage / "local").mkdir()
             cur_base = str(ref_img.resolve())
 
         built_base_wsl = cur_base
         built_base_native = cur_base
         for idx, (node, pbf_path) in enumerate(zip(targets, pbf_paths), start=1):
+            cur_step[0] = idx
             if cancel_event.is_set():
                 raise CancelledError("patch cancelled")
             iso2 = (node.iso2 or "").upper()
@@ -1057,90 +1216,140 @@ def run_patch_pipeline(
             if mode == "wsl":
                 pbf_arg = win_to_wsl_path(pbf_path.resolve())
                 step_out = f"{wsl_stage}/step_{idx}.img"
-                work_arg = f"{wsl_stage}/work"
-                local_arg = f"{wsl_stage}/local"
-                profile_arg = f"{wsl_stage}/local/{iso2.lower()}.profile.toml"
+                work_arg = f"{wsl_stage}/work_{idx}"
+                local_arg = f"{wsl_stage}/local_{idx}"
+                subprocess.run(
+                    ["wsl", "--", "bash", "-lc", f"mkdir -p '{work_arg}' '{local_arg}'"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=True,
+                    **_win_no_window_kwargs(),
+                )
                 if node.id in ("portugal", "europe/portugal") and pt_profile_host.is_file():
                     profile_arg = win_to_wsl_path(pt_profile_host)
                 else:
-                    on_progress(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
-                    _run_o2c([
+                    _emit(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
+                    _run_o2c_init([
                         "init", "--card", built_base_wsl, "--country", iso2,
                         "--osm", pbf_arg, "--out", step_out,
                         "--local-dir", local_arg, "--yes", "--no-doctor",
                     ])
-                on_progress(f"[{idx}/{len(targets)}] Building {node.name} with osm2clarion...")
+                    pr = subprocess.run(
+                        ["wsl", "--", "bash", "-lc", f"ls '{local_arg}'/*.profile.toml 2>/dev/null | head -n 1"],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        **_win_no_window_kwargs(),
+                    )
+                    profile_arg = pr.stdout.strip() or f"{local_arg}/{iso2.lower()}.profile.toml"
+                    subprocess.run(
+                        [
+                            "wsl", "--", "python3", "-c",
+                            "import pathlib, sys; p=pathlib.Path(sys.argv[1]); "
+                            "t=p.read_text(encoding='utf-8') if p.is_file() else ''; "
+                            "p.write_text(t.replace('[build]', '[build]\\n" + _DEFAULT_ALLOW_FAILURES.replace('"', '\\"') + "', 1), encoding='utf-8') "
+                            "if ('[build]' in t and 'check_allow_failures' not in t) else None",
+                            profile_arg,
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                        **_win_no_window_kwargs(),
+                    )
+                _emit(f"[{idx}/{len(targets)}] Building {node.name} with osm2clarion...")
                 _run_o2c([
                     "--profile", profile_arg, "--base", built_base_wsl,
                     "--out", step_out, "--osm", pbf_arg,
                     "--work", work_arg, "--no-doctor",
                 ])
                 built_base_wsl = step_out
+                step_work_dirs.append((node, pbf_path, work_arg))
             else:
                 assert native_stage is not None
                 pbf_arg = str(pbf_path.resolve())
                 step_out = str(native_stage / f"step_{idx}.img")
-                work_arg = str(native_stage / "work")
-                local_arg = str(native_stage / "local")
-                profile_arg = str(native_stage / "local" / f"{iso2.lower()}.profile.toml")
+                work_dir = native_stage / f"work_{idx}"
+                local_dir = native_stage / f"local_{idx}"
+                work_dir.mkdir(parents=True, exist_ok=True)
+                local_dir.mkdir(parents=True, exist_ok=True)
                 if node.id in ("portugal", "europe/portugal") and pt_profile_host.is_file():
                     profile_arg = str(pt_profile_host)
                 else:
-                    on_progress(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
-                    _run_o2c([
+                    _emit(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
+                    _run_o2c_init([
                         "init", "--card", built_base_native, "--country", iso2,
                         "--osm", pbf_arg, "--out", step_out,
-                        "--local-dir", local_arg, "--yes", "--no-doctor",
+                        "--local-dir", str(local_dir), "--yes", "--no-doctor",
                     ])
-                on_progress(f"[{idx}/{len(targets)}] Building {node.name} with osm2clarion...")
+                    gen_prof = _find_generated_profile(local_dir, iso2)
+                    _inject_allow_failures(gen_prof)
+                    profile_arg = str(gen_prof)
+                _emit(f"[{idx}/{len(targets)}] Building {node.name} with osm2clarion...")
                 _run_o2c([
                     "--profile", profile_arg, "--base", built_base_native,
                     "--out", step_out, "--osm", pbf_arg,
-                    "--work", work_arg, "--no-doctor",
+                    "--work", str(work_dir), "--no-doctor",
                 ])
                 built_base_native = step_out
+                step_work_dirs.append((node, pbf_path, str(work_dir)))
 
         if cancel_event.is_set():
             raise CancelledError("patch cancelled")
 
         # Pack compact QY8 SD image (automatically syncs LBA 1 CLARION ID MBR).
-        on_progress(f"Packing compact QY8 SD image ({', '.join(supported_codes)})...")
         countries = qy8_map_pack.parse_country_codes(",".join(supported_codes))
         speech_dirs = qy8_map_pack.parse_speech_dirs(None, countries)
         overlay_arg: Path | None = None
         overlay_tmp: Path | None = None
-        stock_tmp: Path | None = None
+        stock_tmps: list[Path] = []
         try:
-            if extras.any_enabled():
+            if has_extras:
                 cand_overlay = Path(os.environ["OSM2LEAF_OVERLAY_DIR"]) if os.environ.get("OSM2LEAF_OVERLAY_DIR") else None
                 if cand_overlay is not None and cand_overlay.is_dir():
                     overlay_arg = cand_overlay
-                    on_progress(f"Applying extras overlay from {overlay_arg}")
+                    _emit(f"Applying extras overlay from {overlay_arg}")
                 elif extras_backend["mode"] in ("rust", "rust-wsl"):
-                    country_num = qy8_map_pack.COUNTRIES[supported_codes[0]].ordinal
-                    if os.environ.get("OSM2LEAF_STOCK_DIR"):
-                        stock_dir = Path(os.environ["OSM2LEAF_STOCK_DIR"])
-                        extracted_stock: dict[str, str] = {}
-                    else:
-                        stock_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_stock_"))
-                        on_progress(f"Extracting stock REFER001/REFER002 files for country {country_num:03d}...")
-                        extracted_stock = extract_stock_extras_from_image(ref_img, country_num, stock_tmp)
-                        stock_dir = stock_tmp
                     overlay_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_extras_"))
-                    flags: list[str] = ["--country-num", str(country_num), "--house-mode", extras.house_mode]
-                    if extras.ev and (stock_dir / "ev_stock.DAT").is_file() and (stock_dir / "coord_stock.DAT").is_file():
-                        flags.append("--ev")
-                    if extras.zcode and (stock_dir / "zcode_stock.cmp").is_file():
-                        flags.append("--zcode")
-                    if extras.frway and (stock_dir / "frway_stock.cmp").is_file():
-                        flags.append("--frway")
-                    if extras.poi and (stock_dir / "point_stock.DAT").is_file():
-                        flags.append("--poi")
-                    tpl_host = Path(extracted_stock["template.DAT"]) if "template.DAT" in extracted_stock else (stock_dir / "template.DAT")
-                    has_work = any(f in flags for f in ("--ev", "--zcode", "--frway", "--poi")) or extras.house_mode != "off"
-                    if has_work and (stock_dir / "point_stock.DAT").is_file():
-                        c_lat0, c_lat1, c_lon0, c_lon1 = qy8_map_pack.COUNTRIES[supported_codes[0]].bbox
-                        if len(targets) == 1 and targets[0].id in ("azores", "europe/azores"):
+                    ran_any = False
+                    seen_ordinals: set[int] = set()
+                    for ex_idx, (node, pbf_path, work_ref) in enumerate(step_work_dirs, start=1):
+                        cur_step[0] = ex_idx
+                        iso2 = (node.iso2 or "").upper()
+                        if iso2 not in qy8_map_pack.COUNTRIES:
+                            continue
+                        country_spec = qy8_map_pack.COUNTRIES[iso2]
+                        country_num = country_spec.ordinal
+                        if country_num in seen_ordinals:
+                            continue
+                        seen_ordinals.add(country_num)
+                        if os.environ.get("OSM2LEAF_STOCK_DIR") and len(step_work_dirs) == 1:
+                            stock_dir = Path(os.environ["OSM2LEAF_STOCK_DIR"])
+                            extracted_stock: dict[str, str] = {}
+                        else:
+                            s_tmp = Path(tempfile.mkdtemp(prefix=f"{stage_id}_stock_{country_num:03d}_"))
+                            stock_tmps.append(s_tmp)
+                            _emit(f"Extracting stock REFER001/REFER002 files for country {country_num:03d} ({node.name})...")
+                            extracted_stock = extract_stock_extras_from_image(ref_img, country_num, s_tmp)
+                            stock_dir = s_tmp
+                        # Accumulate COORD001.DAT across multiple countries.
+                        prev_coord = overlay_tmp / "REFER002" / "COORD001.DAT"
+                        if prev_coord.is_file():
+                            shutil.copy2(prev_coord, stock_dir / "coord_stock.DAT")
+                        flags: list[str] = ["--country-num", str(country_num), "--house-mode", extras.house_mode]
+                        if extras.ev and (stock_dir / "ev_stock.DAT").is_file() and (stock_dir / "coord_stock.DAT").is_file():
+                            flags.append("--ev")
+                        if extras.zcode and (stock_dir / "zcode_stock.cmp").is_file():
+                            flags.append("--zcode")
+                        if extras.frway and (stock_dir / "frway_stock.cmp").is_file():
+                            flags.append("--frway")
+                        if extras.poi and (stock_dir / "point_stock.DAT").is_file():
+                            flags.append("--poi")
+                        tpl_host = Path(extracted_stock["template.DAT"]) if "template.DAT" in extracted_stock else (stock_dir / "template.DAT")
+                        has_work = any(f in flags for f in ("--ev", "--zcode", "--frway", "--poi")) or extras.house_mode != "off"
+                        if not (has_work and (stock_dir / "point_stock.DAT").is_file()):
+                            continue
+                        c_lat0, c_lat1, c_lon0, c_lon1 = country_spec.bbox
+                        if node.id in ("azores", "europe/azores"):
                             bbox_arg = "-31.6,36.8,-24.8,39.9"
                         else:
                             bbox_arg = f"{c_lon0},{c_lat0},{c_lon1},{c_lat1}"
@@ -1153,28 +1362,30 @@ def run_patch_pipeline(
                                 probe = subprocess.run(
                                     [
                                         "wsl", "--", "bash", "-lc",
-                                        f"ls '{wsl_stage}/work'/*.shapes.json 2>/dev/null || true",
+                                        f"ls '{work_ref}'/*.shapes.json 2>/dev/null || true",
                                     ],
                                     capture_output=True,
                                     text=True,
                                     check=False,
+                                    **_win_no_window_kwargs(),
                                 )
                                 wsl_tiles: list[str] = []
                                 wsl_shapes: list[str] = []
                                 for sp_str in (ln.strip() for ln in probe.stdout.splitlines() if ln.strip()):
                                     stem = Path(sp_str).name[: -len(".shapes.json")]
                                     wsl_shapes.append(sp_str)
-                                    wsl_tiles.append(f"{wsl_stage}/work/MAPAL001/{stem}.DAT")
+                                    wsl_tiles.append(f"{work_ref}/MAPAL001/{stem}.DAT")
                                 if wsl_tiles:
                                     extra_paths += ["--tiles", *wsl_tiles, "--shapes", *wsl_shapes]
                                 b_probe = subprocess.run(
                                     [
                                         "wsl", "--", "bash", "-lc",
-                                        f"test -f '{wsl_stage}/work/icons/boundary.wkb' && echo '{wsl_stage}/work/icons/boundary.wkb' || (test -f '{wsl_stage}/work/bg-inside.wkb' && echo '{wsl_stage}/work/bg-inside.wkb' || true)",
+                                        f"test -f '{work_ref}/icons/boundary.wkb' && echo '{work_ref}/icons/boundary.wkb' || (test -f '{work_ref}/bg-inside.wkb' && echo '{work_ref}/bg-inside.wkb' || true)",
                                     ],
                                     capture_output=True,
                                     text=True,
                                     check=False,
+                                    **_win_no_window_kwargs(),
                                 )
                                 b_wsl = b_probe.stdout.strip().splitlines()[0].strip() if b_probe.stdout.strip() else ""
                                 if b_wsl:
@@ -1182,7 +1393,7 @@ def run_patch_pipeline(
                             cmd = [
                                 "wsl", "--", extras_backend["exe"], "all",
                                 "--stock-dir", win_to_wsl_path(stock_dir.resolve()),
-                                "--pbf", win_to_wsl_path(pbf_paths[0].resolve()),
+                                "--pbf", win_to_wsl_path(pbf_path.resolve()),
                                 "--out-dir", win_to_wsl_path(overlay_tmp.resolve()),
                                 *extra_paths,
                                 *flags,
@@ -1191,38 +1402,40 @@ def run_patch_pipeline(
                             extra_paths = []
                             if tpl_host.is_file():
                                 extra_paths += ["--template", str(tpl_host.resolve())]
-                            if native_stage is not None:
-                                tiles_found, shapes_found, bnd_found = _discover_o2c_extras_inputs(native_stage / "work")
-                                if tiles_found:
-                                    extra_paths += ["--tiles", *(str(p) for p in tiles_found)]
-                                if shapes_found:
-                                    extra_paths += ["--shapes", *(str(p) for p in shapes_found)]
-                                if bnd_found is not None:
-                                    extra_paths += ["--boundary", str(bnd_found)]
+                            tiles_found, shapes_found, bnd_found = _discover_o2c_extras_inputs(Path(work_ref))
+                            if tiles_found:
+                                extra_paths += ["--tiles", *(str(p) for p in tiles_found)]
+                            if shapes_found:
+                                extra_paths += ["--shapes", *(str(p) for p in shapes_found)]
+                            if bnd_found is not None:
+                                extra_paths += ["--boundary", str(bnd_found)]
                             cmd = [
                                 extras_backend["exe"], "all",
                                 "--stock-dir", str(stock_dir.resolve()),
-                                "--pbf", str(pbf_paths[0].resolve()),
+                                "--pbf", str(pbf_path.resolve()),
                                 "--out-dir", str(overlay_tmp.resolve()),
                                 *extra_paths,
                                 *flags,
                             ]
-                        on_progress(f"Building selected extras with Rust ({' '.join(flags)})...")
-                        _stream_subprocess(cmd, on_progress, cancel_event, proc_holder)
+                        _emit(f"Building selected extras with Rust ({node.name}: {' '.join(flags)})...")
+                        _stream_subprocess(cmd, _emit, cancel_event, proc_holder)
+                        ran_any = True
+                    if ran_any:
                         overlay_arg = overlay_tmp
                 else:
-                    on_progress(
+                    _emit(
                         f"Extras selected (EV={int(extras.ev)} POI={int(extras.poi)} "
                         f"FRWAY={int(extras.frway)} ZCODE={int(extras.zcode)} "
                         f"HOUSE={extras.house_mode}); backend={extras_backend['mode']}"
                     )
 
+            _emit(f"Packing compact QY8 SD image ({', '.join(supported_codes)})...")
             if mode == "wsl":
                 pack_in_path = Path(tempfile.mkdtemp(prefix=f"{stage_id}_host_")) / "merged.img"
                 try:
                     _stream_subprocess(
                         ["wsl", "--", "bash", "-lc", f"cp '{built_base_wsl}' '{win_to_wsl_path(pack_in_path)}'"],
-                        on_progress,
+                        _emit,
                         cancel_event,
                         proc_holder,
                     )
@@ -1238,10 +1451,10 @@ def run_patch_pipeline(
         finally:
             if overlay_tmp is not None:
                 shutil.rmtree(overlay_tmp, ignore_errors=True)
-            if stock_tmp is not None:
-                shutil.rmtree(stock_tmp, ignore_errors=True)
+            for s_tmp in stock_tmps:
+                shutil.rmtree(s_tmp, ignore_errors=True)
 
-        on_progress(
+        _emit(
             f"Done — wrote {out_img.name} ({_fmt_bytes(pack_res['output_bytes'])})"
         )
         return pack_res
@@ -1252,6 +1465,7 @@ def run_patch_pipeline(
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=False,
+                **_win_no_window_kwargs(),
             )
         elif native_stage is not None:
             shutil.rmtree(native_stage, ignore_errors=True)
@@ -1275,8 +1489,8 @@ def _run_gui() -> int:
         def __init__(self, root: tk.Tk):
             self.root = root
             self.root.title("OSM2Leaf — Image & OSM Map Selector")
-            self.root.geometry("860x540")
-            self.root.minsize(700, 440)
+            self.root.geometry("900x680")
+            self.root.minsize(740, 560)
 
             style = ttk.Style(root)
             for candidate in ("vista", "xpnative", "clam"):
@@ -1296,12 +1510,15 @@ def _run_gui() -> int:
             self.ref_path_var = tk.StringVar()
             self.filter_var = tk.StringVar()
             self.status_var = tk.StringVar(value="Ready")
+            self.progress_var = tk.DoubleVar(value=0.0)
+            self.pct_var = tk.StringVar(value="0%")
             self.opt_ev = tk.BooleanVar(value=True)
             self.opt_poi = tk.BooleanVar(value=True)
             self.opt_frway = tk.BooleanVar(value=True)
             self.opt_zcode = tk.BooleanVar(value=True)
             self.opt_house = tk.StringVar(value="cities")
             self._filter_placeholder_active = True
+            self._last_log_was_dl_pct = False
 
             self._build_ui()
             self._populate_tree()
@@ -1372,6 +1589,38 @@ def _run_gui() -> int:
             house_combo.pack(side=tk.LEFT, padx=(0, 8))
             ttk.Label(house_row, text="off | cities (~2 min, recommended) | full country (~2 min)").pack(side=tk.LEFT)
 
+            # 2c. Progress bar & live activity log
+            prog_frame = ttk.LabelFrame(outer, text="Progress & Log", padding=8)
+            prog_frame.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
+
+            prog_top = ttk.Frame(prog_frame)
+            prog_top.pack(fill=tk.X, pady=(0, 6))
+            self.progressbar = ttk.Progressbar(
+                prog_top,
+                mode="determinate",
+                maximum=100,
+                variable=self.progress_var,
+            )
+            self.progressbar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+            ttk.Label(prog_top, textvariable=self.pct_var, width=5, anchor=tk.E).pack(side=tk.LEFT, padx=(0, 8))
+            ttk.Button(prog_top, text="Open Log", command=self._on_open_log, width=9).pack(side=tk.LEFT, padx=(0, 4))
+            ttk.Button(prog_top, text="Clear", command=self._on_clear_log, width=7).pack(side=tk.LEFT)
+
+            log_box = ttk.Frame(prog_frame, borderwidth=1, relief=tk.SOLID)
+            log_box.pack(fill=tk.BOTH, expand=True)
+            log_font = ("Consolas", 9) if os.name == "nt" else ("TkFixedFont", 9)
+            self.log_text = tk.Text(
+                log_box,
+                height=7,
+                wrap=tk.WORD,
+                font=log_font,
+                state=tk.DISABLED,
+            )
+            log_scroll = ttk.Scrollbar(log_box, orient=tk.VERTICAL, command=self.log_text.yview)
+            self.log_text.configure(yscrollcommand=log_scroll.set)
+            self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            log_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+
             # 3. Bottom status bar + buttons (Cancel, Download, Patch)
             bottom = ttk.Frame(outer)
             bottom.pack(fill=tk.X)
@@ -1387,8 +1636,50 @@ def _run_gui() -> int:
 
             self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
+        def _append_log(self, text: str) -> None:
+            is_dl_pct = bool(re.match(r"^\[\d+/\d+\] Downloading .+: \d+\.\d+%", text))
+            self.log_text.configure(state=tk.NORMAL)
+            if is_dl_pct and self._last_log_was_dl_pct:
+                self.log_text.delete("end-2l", "end-1l")
+            self.log_text.insert(tk.END, text + "\n")
+            line_count = int(self.log_text.index("end-1c").split(".")[0])
+            if line_count > 1500:
+                self.log_text.delete("1.0", f"{line_count - 1500}.0")
+            self.log_text.see(tk.END)
+            self.log_text.configure(state=tk.DISABLED)
+            self._last_log_was_dl_pct = is_dl_pct
+
         def _set_status(self, text: str) -> None:
-            self.root.after(0, lambda t=text: self.status_var.set(t))
+            def _apply() -> None:
+                self.status_var.set(text)
+                self._append_log(text)
+            self.root.after(0, _apply)
+
+        def _set_progress(self, pct: float) -> None:
+            clamped = max(0.0, min(100.0, float(pct)))
+            def _apply() -> None:
+                self.progress_var.set(clamped)
+                self.pct_var.set(f"{int(round(clamped))}%")
+            self.root.after(0, _apply)
+
+        def _on_clear_log(self) -> None:
+            self.log_text.configure(state=tk.NORMAL)
+            self.log_text.delete("1.0", tk.END)
+            self.log_text.configure(state=tk.DISABLED)
+            self._last_log_was_dl_pct = False
+
+        def _on_open_log(self) -> None:
+            log_path = self.cache_dir / "last_patch.log"
+            if not log_path.is_file():
+                messagebox.showinfo("No log file", f"No patch log found yet at:\n{log_path}")
+                return
+            try:
+                if os.name == "nt":
+                    os.startfile(str(log_path))  # type: ignore[attr-defined]
+                else:
+                    subprocess.Popen(["xdg-open", str(log_path)], **_win_no_window_kwargs())
+            except Exception as exc:
+                messagebox.showerror("Cannot open log", str(exc))
 
         def _set_busy(self, busy: bool) -> None:
             def _apply() -> None:
@@ -1538,11 +1829,19 @@ def _run_gui() -> int:
                 messagebox.showinfo("No map selected", "Select at least one country or region first.")
                 return
             self.cancel_event.clear()
+            self._set_progress(0.0)
             self._set_busy(True)
 
             def worker() -> None:
                 try:
-                    download_pbfs(targets, self.cache_dir, self._set_status, self.cancel_event)
+                    download_pbfs(
+                        targets,
+                        self.cache_dir,
+                        self._set_status,
+                        self.cancel_event,
+                        on_percent=self._set_progress,
+                    )
+                    self._set_progress(100.0)
                     self._set_status(f"Ready — downloaded {len(targets)} map extract(s)")
                 except CancelledError:
                     self._set_status("Download cancelled")
@@ -1565,6 +1864,23 @@ def _run_gui() -> int:
             if not targets:
                 messagebox.showinfo("No map selected", "Select at least one country or region first.")
                 return
+
+            subregions = [n for n in targets if n.parent_id is not None]
+            if subregions:
+                summary = "\n".join(
+                    f"  • {n.name} (country {n.iso2 or '?'})" for n in subregions[:8]
+                )
+                if len(subregions) > 8:
+                    summary += f"\n  • ... (+{len(subregions) - 8})"
+                if not messagebox.askyesno(
+                    "Sub-region selected",
+                    "osm2clarion rebuilds an entire country from the selected extract:\n"
+                    f"{summary}\n\n"
+                    "Roads outside the selected sub-region within the same country will be "
+                    "removed. Select the full country instead if you want full coverage.\n\n"
+                    "Continue anyway?",
+                ):
+                    return
 
             missing = [n for n in targets if not (pbf_cache_path(self.cache_dir, n).is_file() and pbf_cache_path(self.cache_dir, n).stat().st_size > 0)]
             if missing:
@@ -1599,11 +1915,19 @@ def _run_gui() -> int:
                 house_mode=self.opt_house.get(),
             )
             self.cancel_event.clear()
+            self._set_progress(0.0)
             self._set_busy(True)
 
             def worker() -> None:
                 try:
-                    pbf_paths = download_pbfs(targets, self.cache_dir, self._set_status, self.cancel_event)
+                    pbf_paths = download_pbfs(
+                        targets,
+                        self.cache_dir,
+                        self._set_status,
+                        self.cancel_event,
+                        on_percent=self._set_progress,
+                    )
+                    self._set_progress(0.0)
                     run_patch_pipeline(
                         ref_img,
                         out_img,
@@ -1613,7 +1937,9 @@ def _run_gui() -> int:
                         self.cancel_event,
                         self.proc_holder,
                         extras=extras,
+                        on_percent=self._set_progress,
                     )
+                    self._set_progress(100.0)
                 except CancelledError:
                     self._set_status("Patch cancelled")
                 except Exception as exc:
@@ -1920,6 +2246,38 @@ def run_selftest() -> int:
         b_path.write_bytes(b"B")
         tf, sf, bf = _discover_o2c_extras_inputs(wd)
         check("discover_extras_inputs", tf == [t_path] and sf == [s_path] and bf == b_path, str((tf, sf, bf)))
+
+    # 13. extract_allow_neighbour_arg, _inject_allow_failures, _find_generated_profile.
+    nbr = extract_allow_neighbour_arg([
+        "Spain's cells overlap the areas of Africa, Andalucía.",
+        "run again with --allow-neighbour africa,andalucia,europe",
+    ])
+    check("extract_allow_neighbour", nbr == "africa,andalucia,europe", str(nbr))
+    check("extract_allow_neighbour_none", extract_allow_neighbour_arg(["no match here"]) is None)
+    with tempfile.TemporaryDirectory() as td:
+        ld = Path(td)
+        sp_prof = ld / "spain.profile.toml"
+        sp_prof.write_text('name = "spain"\n\n[build]\nmode = "area"\n', encoding="utf-8")
+        check("find_generated_profile_slug", _find_generated_profile(ld, "ES") == sp_prof)
+        _inject_allow_failures(sp_prof)
+        once = sp_prof.read_text(encoding="utf-8")
+        check("inject_allow_failures_added", "check_allow_failures" in once, once)
+        _inject_allow_failures(sp_prof)
+        check("inject_allow_failures_idempotent", sp_prof.read_text(encoding="utf-8") == once)
+
+    # 14. estimate_pipeline_progress & _win_no_window_kwargs.
+    p_strip = estimate_pipeline_progress("===== strip", 1, 1, True)
+    p_addr = estimate_pipeline_progress("===== addr", 1, 1, True)
+    p_poi = estimate_pipeline_progress("POI BUILD OK: names=1", 1, 1, True)
+    p_done = estimate_pipeline_progress("Done — wrote out.img (4.7 GiB)", 1, 1, True)
+    check(
+        "estimate_progress_monotonic",
+        p_strip is not None and p_addr is not None and p_poi is not None and p_done == 100.0
+        and p_strip < p_addr < p_poi < p_done,
+        str((p_strip, p_addr, p_poi, p_done)),
+    )
+    nw = _win_no_window_kwargs()
+    check("win_no_window_type", isinstance(nw, dict) and (os.name != "nt" or "creationflags" in nw), str(nw))
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
     return 0

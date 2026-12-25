@@ -92,6 +92,36 @@ def configure_embed_pth(pth_path: Path) -> None:
     pth_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
 
 
+def write_hide_console_sitecustomize(site_packages: Path) -> Path:
+    """Write a ``sitecustomize.py`` that hides child console windows when requested.
+
+    Activated only when ``OSM2LEAF_HIDE_CONSOLE=1`` on Windows, so command-line
+    runs outside the GUI behave identically to standard Python.
+    """
+    site_packages.mkdir(parents=True, exist_ok=True)
+    target = site_packages / "sitecustomize.py"
+    code = (
+        "# SPDX-License-Identifier: GPL-3.0-or-later\n"
+        '"""Suppress flashing console windows for subprocesses launched by OSM2Leaf GUI."""\n'
+        "import os\n"
+        "import subprocess\n"
+        "import sys\n"
+        "\n"
+        "if sys.platform == 'win32' and os.environ.get('OSM2LEAF_HIDE_CONSOLE') == '1':\n"
+        "    _orig_popen_init = subprocess.Popen.__init__\n"
+        "    _no_window = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000)\n"
+        "\n"
+        "    def _patched_popen_init(self, *args, **kwargs):\n"
+        "        flags = kwargs.get('creationflags', 0) or 0\n"
+        "        kwargs['creationflags'] = flags | _no_window\n"
+        "        return _orig_popen_init(self, *args, **kwargs)\n"
+        "\n"
+        "    subprocess.Popen.__init__ = _patched_popen_init\n"
+    )
+    target.write_text(code, encoding="utf-8", newline="\n")
+    return target
+
+
 def _download_file(url: str, dest: Path) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "OSM2Leaf-InstallerBuilder/1.0"})
     with urllib.request.urlopen(req, timeout=120) as resp, dest.open("wb") as out:
@@ -156,6 +186,7 @@ def stage_installer(
     ]
     print("Installing pinned wheels:", ", ".join(PINNED_DEPS))
     subprocess.run(pip_cmd, check=True)
+    write_hide_console_sitecustomize(site_packages)
 
     # 4. Fetch pinned osm2clarion checkout, strip .git/tests, and apply patches.
     o2c_dst = stage_dir / "osm2clarion"
@@ -248,6 +279,17 @@ def run_selftest() -> int:
     # 3. Pinned dependencies cover osmium, shapely, numpy.
     dep_names = {d.split("==", 1)[0] for d in PINNED_DEPS}
     check("pinned_deps_complete", dep_names == {"osmium", "shapely", "numpy"}, str(dep_names))
+
+    # 4. write_hide_console_sitecustomize writes valid Python guarding CREATE_NO_WINDOW.
+    with tempfile.TemporaryDirectory() as td:
+        sc = write_hide_console_sitecustomize(Path(td) / "site-packages")
+        src = sc.read_text(encoding="utf-8")
+        compile(src, str(sc), "exec")
+        check(
+            "sitecustomize_hide_console",
+            "OSM2LEAF_HIDE_CONSOLE" in src and "CREATE_NO_WINDOW" in src,
+            src,
+        )
 
     print(f"stage_windows_installer selftest: {passed}/{passed} PASS")
     return 0
