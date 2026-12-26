@@ -31,6 +31,11 @@ LicenseFile=EULA.txt
 OutputDir=..\dist
 OutputBaseFilename=OSM2Leaf-Setup-{#AppVersion}
 UninstallDisplayIcon={app}\OSM2LeafMapBuilder.exe
+VersionInfoCompany=OSM2Leaf Community
+VersionInfoDescription=OSM2Leaf QY8 Map Builder Setup
+VersionInfoProductName=OSM2Leaf QY8 Map Builder
+VersionInfoTextVersion={#AppVersion}
+VersionInfoCopyright=GPL-3.0-or-later / ODbL-1.0
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -46,8 +51,8 @@ Source: "{#StageDir}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion re
 Source: "{#StageDir}\osm2clarion\*"; DestDir: "{app}\osm2clarion"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\OSM2Leaf QY8 Map Builder"; Filename: "{app}\OSM2LeafMapBuilder.exe"
-Name: "{autodesktop}\OSM2Leaf QY8 Map Builder"; Filename: "{app}\OSM2LeafMapBuilder.exe"; Tasks: desktopicon
+Name: "{group}\OSM2Leaf QY8 Map Builder"; Filename: "{app}\OSM2LeafMapBuilder.exe"; IconFilename: "{app}\OSM2LeafMapBuilder.exe"; IconIndex: 0
+Name: "{autodesktop}\OSM2Leaf QY8 Map Builder"; Filename: "{app}\OSM2LeafMapBuilder.exe"; IconFilename: "{app}\OSM2LeafMapBuilder.exe"; IconIndex: 0; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\OSM2LeafMapBuilder.exe"; Description: "{cm:LaunchProgram,OSM2Leaf QY8 Map Builder}"; Flags: nowait postinstall skipifsilent

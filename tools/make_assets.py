@@ -326,17 +326,58 @@ def apply_rounded_square_mask(
     return bytes(out)
 
 
+def encode_ico_dib32(size: int, rgba: bytes) -> bytes:
+    """Encode a square RGBA buffer as a 32-bit BGRA DIB ICO entry with 1-bpp AND mask."""
+    if len(rgba) != size * size * 4:
+        raise ValueError(f"expected {size * size * 4} bytes, got {len(rgba)}")
+    mask_stride = ((size + 31) // 32) * 4
+    mask_size = mask_stride * size
+    xor_size = size * size * 4
+    # BITMAPINFOHEADER: height is doubled (XOR + AND masks combined).
+    header = struct.pack(
+        "<IIIHHIIIIII",
+        40,
+        size,
+        size * 2,
+        1,
+        32,
+        0,
+        xor_size + mask_size,
+        0,
+        0,
+        0,
+        0,
+    )
+    xor_buf = bytearray(xor_size)
+    and_buf = bytearray(mask_size)
+    for y in range(size):
+        src_y = size - 1 - y  # bottom-up DIB
+        xor_row = y * size * 4
+        and_row = y * mask_stride
+        for x in range(size):
+            si = (src_y * size + x) * 4
+            di = xor_row + x * 4
+            a = rgba[si + 3]
+            xor_buf[di] = rgba[si + 2]      # B
+            xor_buf[di + 1] = rgba[si + 1]  # G
+            xor_buf[di + 2] = rgba[si]      # R
+            xor_buf[di + 3] = a             # A
+            if a == 0:
+                and_buf[and_row + (x >> 3)] |= 0x80 >> (x & 7)
+    return header + bytes(xor_buf) + bytes(and_buf)
+
+
 def encode_ico_pngs(entries: list[tuple[int, bytes]]) -> bytes:
-    """Encode ``[(size, png_bytes), ...]`` as a modern PNG-in-ICO file."""
+    """Encode ``[(size, entry_bytes), ...]`` (DIB32 or PNG) as a multi-size Windows ICO."""
     count = len(entries)
     out = bytearray(struct.pack("<HHH", 0, 1, count))
     offset = 6 + 16 * count
     blobs = bytearray()
-    for sz, png in entries:
+    for sz, blob in entries:
         dim_byte = 0 if sz >= 256 else sz
-        out += struct.pack("<BBBBHHII", dim_byte, dim_byte, 0, 0, 1, 32, len(png), offset)
-        blobs += png
-        offset += len(png)
+        out += struct.pack("<BBBBHHII", dim_byte, dim_byte, 0, 0, 1, 32, len(blob), offset)
+        blobs += blob
+        offset += len(blob)
     out += blobs
     return bytes(out)
 
@@ -660,10 +701,14 @@ def generate_all(root: Path = REPO_ROOT) -> list[Path]:
     p_png = assets_dir / "osm2leaf.png"
     p_png.write_bytes(png_128)
 
-    # Multi-size PNG-in-ICO.
+    # Multi-size hybrid Windows ICO: 32-bit DIB for <256px (max Win32/Tk compat), PNG for 256px.
     ico_entries: list[tuple[int, bytes]] = []
     for sz in ICO_SIZES:
-        ico_entries.append((sz, encode_png_rgba(sz, sz, _render_from_master_or_fallback(master, sz))))
+        buf = _render_from_master_or_fallback(master, sz)
+        if sz >= 256:
+            ico_entries.append((sz, encode_png_rgba(sz, sz, buf)))
+        else:
+            ico_entries.append((sz, encode_ico_dib32(sz, buf)))
     p_ico = assets_dir / "osm2leaf.ico"
     p_ico.write_bytes(encode_ico_pngs(ico_entries))
 
@@ -803,6 +848,31 @@ def run_selftest() -> int:
     check("asset_png_128", png_b[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png_b[16:24]) == (128, 128))
     ico_b = p_ico.read_bytes()
     check("asset_ico_5sizes", struct.unpack_from("<HHH", ico_b, 0) == (0, 1, len(ICO_SIZES)))
+    # Verify <256 entries are standard 32-bit DIB (BITMAPINFOHEADER size=40) and 256 entry is PNG.
+    for idx, expected_sz in enumerate(ICO_SIZES):
+        w_b, h_b, _cc, _rsv, _pl, _bpp, img_sz, img_off = struct.unpack_from(
+            "<BBBBHHII", ico_b, 6 + 16 * idx
+        )
+        got_sz = 256 if (w_b == 0 and h_b == 0) else w_b
+        blob = ico_b[img_off : img_off + img_sz]
+        if expected_sz >= 256:
+            check(
+                f"asset_ico_entry_{expected_sz}_png",
+                got_sz == 256 and blob[:8] == b"\x89PNG\r\n\x1a\n",
+                f"sz={got_sz}",
+            )
+        else:
+            dib_hdr, dib_w, dib_h, dib_pl, dib_bpp = struct.unpack_from("<IIIHH", blob, 0)
+            check(
+                f"asset_ico_entry_{expected_sz}_dib32",
+                got_sz == expected_sz
+                and dib_hdr == 40
+                and dib_w == expected_sz
+                and dib_h == expected_sz * 2
+                and dib_pl == 1
+                and dib_bpp == 32,
+                f"sz={got_sz} hdr={dib_hdr} {dib_w}x{dib_h} bpp={dib_bpp}",
+            )
     lg_b = p_large.read_bytes()
     check(
         "asset_wizard_large_bmp",

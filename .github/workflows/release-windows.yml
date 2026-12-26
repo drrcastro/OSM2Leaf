@@ -51,7 +51,7 @@ jobs:
       - name: Build OSM2LeafMapBuilder.exe (PyInstaller)
         shell: pwsh
         run: |
-          python -m pip install --upgrade pip pyinstaller
+          python -m pip install --upgrade pip pyinstaller PySide6-Essentials
           pyinstaller --noconfirm tools/qy8_map_gui.spec
 
       - name: Stage relocatable Python 3.12 + patched osm2clarion + qy8-extras.exe

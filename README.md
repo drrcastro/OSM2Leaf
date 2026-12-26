@@ -56,8 +56,10 @@ into every map image you build.
 1. Download and install the latest **`OSM2Leaf-Setup-…exe`** from
    [GitHub Releases](https://github.com/drrcastro/OSM2Leaf/releases) (or run
    `python tools/qy8_map_gui.py` from source).
-2. On first launch, review and accept the license and safety notice (switch
-   between **English** and **Português** in the top-right corner).
+   On Windows, Defender SmartScreen may display an unrecognized-app warning
+   because releases are currently unsigned; click **More info → Run anyway**.
+2. Switch between **English** and **Português** in the top-right corner if
+   needed.
 3. **Reference SD Image:** click **Browse...** and choose your stock backup
    `.img`. OSM2Leaf reads it read-only and shows a badge with the card version
    and size.

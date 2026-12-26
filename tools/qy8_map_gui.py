@@ -47,7 +47,7 @@ if HERE not in sys.path:
 import qy8_map_pack  # noqa: E402
 import qy8_sd  # noqa: E402
 
-APP_VERSION = "0.1.0-beta.11"
+APP_VERSION = "0.1.0-beta.12"
 EULA_VERSION = 1
 MIN_FREE_GB = 8.0
 
@@ -56,8 +56,8 @@ _FALLBACK_EULA_TEXT = (
     "Software licensed under GNU GPL-3.0-or-later.\n"
     "Map data (c) OpenStreetMap contributors (ODbL-1.0), extracts by Geofabrik.\n\n"
     "SAFETY & BACKUP DISCLAIMER:\n"
-    "- Always keep your original factory SD card read-only as a backup.\n"
-    "- Test generated images on a spare SD card or emulator before road use.\n"
+    "- Keep a full, verified .img backup of your factory SD card (e.g. via Leaf SD Tools Companion) stored safely before writing anything.\n"
+    "- QY8 SD cards are hardware CID-locked, so write finished images back to the original card (or a CID-cloned card) and revert from your factory backup if needed.\n"
     "- Never operate navigation menus while driving. Always obey road signs.\n"
     "- Provided AS IS without warranty of any kind.\n"
 )
@@ -323,7 +323,7 @@ def _default_settings() -> dict:
         "opt_all_drivable": True,
         "opt_use_cache": True,
         "eula_accepted_version": 0,
-        "window_geometry": "940x760",
+        "window_geometry": "920x740",
     }
 
 
@@ -2581,43 +2581,313 @@ def run_patch_pipeline(
 
 
 # ---------------------------------------------------------------------------
-# Branded native Tk GUI (bilingual EN/PT, settings persistence, EULA & UX)
+# Branded responsive PySide6 (Qt 6) GUI (EN/PT, settings, EULA & Fleet Cache)
 # ---------------------------------------------------------------------------
 
+def _qt_amp(text: str) -> str:
+    """Escape literal ampersands so Qt widgets don't turn them into mnemonics."""
+    return text.replace("&", "&&")
+
+
+def _build_qt_stylesheet(*, dark: bool) -> str:
+    """Return a clean, palette-aware QSS stylesheet harmonized with OpenCARWINGS."""
+    if dark:
+        win_bg = "#1b1e24"
+        card_bg = "#252932"
+        card_border = "#383f4d"
+        input_bg = "#1b1f27"
+        alt_row = "#20252f"
+        text = "#eef2f7"
+        muted = "#9aa5b5"
+        subtle_bg = "#2e3440"
+        btn_bg = "#303642"
+        btn_hover = "#3a4252"
+        btn_border = "#444d5e"
+        log_bg = "#15181f"
+        log_fg = "#d7e0ec"
+        prog_bg = "#1b1f27"
+        splitter_fg = "#3a4252"
+    else:
+        win_bg = "#f2f5f9"
+        card_bg = "#ffffff"
+        card_border = "#d9e0ea"
+        input_bg = "#ffffff"
+        alt_row = "#f4f7fb"
+        text = "#1a2433"
+        muted = "#556478"
+        subtle_bg = "#f4f7fb"
+        btn_bg = "#f3f6fa"
+        btn_hover = "#e6ecf4"
+        btn_border = "#c5cfdc"
+        log_bg = "#f8fafc"
+        log_fg = "#1e293b"
+        prog_bg = "#e9eef5"
+        splitter_fg = "#cfd8e3"
+
+    return f"""
+    QMainWindow, QDialog {{
+        background-color: {win_bg};
+        color: {text};
+    }}
+    QGroupBox {{
+        background-color: {card_bg};
+        border: 1px solid {card_border};
+        border-radius: 8px;
+        margin-top: 9px;
+        padding: 8px 10px 6px 10px;
+        font-weight: 600;
+    }}
+    QGroupBox::title {{
+        subcontrol-origin: margin;
+        subcontrol-position: top left;
+        left: 10px;
+        padding: 0 6px;
+        background-color: {win_bg};
+        border-radius: 3px;
+        color: {text};
+    }}
+    QLabel {{
+        background: transparent;
+        color: {text};
+    }}
+    QLabel#subtitleLabel {{
+        color: {muted};
+        font-weight: 400;
+    }}
+    QLabel#hintLabel {{
+        color: {muted};
+        font-weight: 400;
+    }}
+    QLabel#summaryLabel {{
+        color: {muted};
+        font-weight: 400;
+    }}
+    QLabel#cacheHitBadge {{
+        background-color: {"#173a25" if dark else "#e6f6ec"};
+        color: {"#7ae09d" if dark else "#146c32"};
+        border: 1px solid {"#26663d" if dark else "#9ad7ae"};
+        border-radius: 10px;
+        padding: 2px 9px;
+        font-weight: 600;
+    }}
+    QLabel#badgeStock {{
+        color: {"#7ae09d" if dark else "#146c32"};
+        font-weight: 600;
+    }}
+    QLabel#badgeCompact {{
+        color: {"#f6c166" if dark else "#9a5b00"};
+        font-weight: 600;
+    }}
+    QLabel#badgeInvalid {{
+        color: {"#ff8080" if dark else "#b00020"};
+        font-weight: 600;
+    }}
+    QLineEdit, QComboBox, QTreeWidget, QPlainTextEdit {{
+        background-color: {input_bg};
+        color: {text};
+        border: 1px solid {card_border};
+        border-radius: 5px;
+        padding: 3px 6px;
+        selection-background-color: #1f509a;
+        selection-color: #ffffff;
+    }}
+    QLineEdit:focus, QComboBox:focus, QTreeWidget:focus {{
+        border: 1px solid #1f509a;
+    }}
+    QTreeWidget {{
+        padding: 2px;
+        alternate-background-color: {alt_row};
+    }}
+    QTreeWidget::item {{
+        padding: 3px 4px;
+    }}
+    QTreeWidget::item:selected {{
+        background-color: #1f509a;
+        color: #ffffff;
+    }}
+    QTreeWidget::indicator:unchecked {{
+        background-color: {input_bg};
+        border: 1px solid {"#6b778c" if dark else "#8c9ab0"};
+        border-radius: 3px;
+    }}
+    QTreeWidget::indicator:unchecked:hover {{
+        border-color: #1f509a;
+    }}
+    QPlainTextEdit#logBox {{
+        background-color: {log_bg};
+        color: {log_fg};
+        border: 1px solid {card_border};
+        border-radius: 5px;
+        padding: 4px 6px;
+    }}
+    QPushButton {{
+        background-color: {btn_bg};
+        color: {text};
+        border: 1px solid {btn_border};
+        border-radius: 6px;
+        padding: 5px 12px;
+        font-weight: 500;
+    }}
+    QPushButton:hover:enabled {{
+        background-color: {btn_hover};
+        border-color: #558fb8;
+    }}
+    QPushButton:disabled {{
+        color: {muted};
+        background-color: {subtle_bg};
+        border-color: {card_border};
+    }}
+    QPushButton#primaryButton {{
+        background-color: #1f509a;
+        color: #ffffff;
+        border: 1px solid #163e7a;
+        font-weight: 600;
+        padding: 6px 16px;
+    }}
+    QPushButton#primaryButton:hover:enabled {{
+        background-color: #1a4585;
+    }}
+    QPushButton#primaryButton:pressed:enabled {{
+        background-color: #14366b;
+    }}
+    QPushButton#primaryButton:disabled {{
+        background-color: {"#2a3548" if dark else "#b5c4d8"};
+        border-color: {"#2a3548" if dark else "#b5c4d8"};
+        color: {"#7e8b9f" if dark else "#f1f5f9"};
+    }}
+    QProgressBar {{
+        background-color: {prog_bg};
+        border: 1px solid {card_border};
+        border-radius: 6px;
+        min-height: 16px;
+        max-height: 18px;
+        text-align: center;
+    }}
+    QProgressBar::chunk {{
+        background-color: #1f509a;
+        border-radius: 5px;
+    }}
+    QCheckBox {{
+        color: {text};
+        spacing: 6px;
+    }}
+    QSplitter::handle:vertical {{
+        height: 6px;
+        margin: 1px 40px;
+        border-radius: 3px;
+        background-color: {splitter_fg};
+    }}
+    QSplitter::handle:vertical:hover {{
+        background-color: #558fb8;
+    }}
+    QScrollBar:vertical {{
+        background: {"#1b1f27" if dark else "#eef2f7"};
+        width: 11px;
+        margin: 0px;
+        border: none;
+        border-radius: 5px;
+    }}
+    QScrollBar::handle:vertical {{
+        background: {"#434c5e" if dark else "#c1cbd8"};
+        min-height: 24px;
+        margin: 2px;
+        border-radius: 3px;
+    }}
+    QScrollBar::handle:vertical:hover {{
+        background: {"#5a677f" if dark else "#9aa8bc"};
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+        height: 0px;
+        background: none;
+        border: none;
+    }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+        background: none;
+    }}
+    QScrollBar:horizontal {{
+        background: {"#1b1f27" if dark else "#eef2f7"};
+        height: 11px;
+        margin: 0px;
+        border: none;
+        border-radius: 5px;
+    }}
+    QScrollBar::handle:horizontal {{
+        background: {"#434c5e" if dark else "#c1cbd8"};
+        min-width: 24px;
+        margin: 2px;
+        border-radius: 3px;
+    }}
+    QScrollBar::handle:horizontal:hover {{
+        background: {"#5a677f" if dark else "#9aa8bc"};
+    }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+        width: 0px;
+        background: none;
+        border: none;
+    }}
+    QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+        background: none;
+    }}
+    """
+
+
 def _run_gui() -> int:
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
+    from PySide6 import QtCore, QtGui, QtWidgets
+    from PySide6.QtCore import Qt, Signal
 
-    CHECK_GLYPHS = {
-        "unchecked": "☐",
-        "partial": "⊟",
-        "checked": "☑",
-    }
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "OSM2Leaf.QY8MapBuilder.1"
+            )
+        except Exception:
+            pass
 
-    class MapBuilderApp:
-        def __init__(self, root: tk.Tk):
-            self.root = root
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setApplicationName("OSM2Leaf QY8 Map Builder")
+    app.setApplicationVersion(APP_VERSION)
+    app.setOrganizationName("OSM2Leaf")
+
+    is_dark = app.palette().color(QtGui.QPalette.ColorRole.Window).lightness() < 128
+    app.setStyleSheet(_build_qt_stylesheet(dark=is_dark))
+
+    ico_path = resource_path("assets", "osm2leaf.ico")
+    png_path = resource_path("assets", "osm2leaf.png")
+    app_icon = QtGui.QIcon()
+    if ico_path.is_file():
+        app_icon.addFile(str(ico_path))
+    if png_path.is_file():
+        app_icon.addFile(str(png_path))
+    if not app_icon.isNull():
+        app.setWindowIcon(app_icon)
+
+    logo_pixmap = QtGui.QPixmap(str(png_path)) if png_path.is_file() else QtGui.QPixmap()
+
+    class _UiBridge(QtCore.QObject):
+        status = Signal(str)
+        progress = Signal(float)
+        busy = Signal(bool)
+        ref_ok = Signal(dict)
+        ref_err = Signal(str)
+        catalog_ready = Signal(object)
+        refresh_cache = Signal()
+        update_summary = Signal()
+        patch_done = Signal(str, str, str)
+
+    class MapBuilderWindow(QtWidgets.QMainWindow):
+        def __init__(self) -> None:
+            super().__init__()
             self.cache_dir = default_cache_dir()
             self.settings = load_settings(self.cache_dir)
             self.lang: str = self.settings["language"]
 
-            self.root.title(self._t("win_title"))
-            geom = self.settings.get("window_geometry") or "940x760"
-            try:
-                self.root.geometry(geom)
-            except Exception:
-                self.root.geometry("940x760")
-            self.root.minsize(780, 620)
-
-            style = ttk.Style(root)
-            for candidate in ("vista", "xpnative", "clam"):
-                if candidate in style.theme_names():
-                    style.theme_use(candidate)
-                    break
-
-            self._icon_photo: tk.PhotoImage | None = None
-            self._header_logo: tk.PhotoImage | None = None
-            self._load_icons()
+            self.setWindowTitle(self._t("win_title"))
+            if not app_icon.isNull():
+                self.setWindowIcon(app_icon)
+            self.setMinimumSize(760, 620)
+            self._apply_initial_geometry()
 
             self.catalog = build_fallback_catalog()
             self.selection = SelectionState(self.catalog)
@@ -2628,87 +2898,73 @@ def _run_gui() -> int:
             self.proc_holder: list = []
             self.last_output_path: Path | None = None
             self._job_start_time: float | None = None
-            self._timer_after_id: str | None = None
-
-            self.ref_path_var = tk.StringVar()
-            self.ref_badge_var = tk.StringVar(value=self._t("ref_none"))
-            self.filter_var = tk.StringVar()
-            self.sel_summary_var = tk.StringVar(value=self._t("sel_none"))
-            self.cache_hit_var = tk.StringVar(value="")
-            self.status_var = tk.StringVar(value=self._t("status_ready"))
-            self.progress_var = tk.DoubleVar(value=0.0)
-            self.pct_var = tk.StringVar(value="0%")
-            self.elapsed_var = tk.StringVar(value="00:00")
-            self.lang_var = tk.StringVar(value=self.lang.upper())
-            self.opt_ev = tk.BooleanVar(value=bool(self.settings["opt_ev"]))
-            self.opt_poi = tk.BooleanVar(value=bool(self.settings["opt_poi"]))
-            self.opt_frway = tk.BooleanVar(value=bool(self.settings["opt_frway"]))
-            self.opt_zcode = tk.BooleanVar(value=bool(self.settings["opt_zcode"]))
-            self.opt_house = tk.StringVar(value=str(self.settings["opt_house"]))
-            self.opt_all_drivable = tk.BooleanVar(value=bool(self.settings["opt_all_drivable"]))
-            self.opt_use_cache = tk.BooleanVar(value=bool(self.settings["opt_use_cache"]))
-            self.cache_label_var = tk.StringVar(value=self._t("cache_empty"))
-            self._filter_placeholder_active = True
             self._last_log_was_dl_pct = False
             self._installed_backend_cache: dict | None = None
             self._installed_backend_probed = False
+            self._populating_tree = False
+            self._tree_items: dict[str, QtWidgets.QTreeWidgetItem] = {}
 
-            for var in (
-                self.opt_ev, self.opt_poi, self.opt_frway, self.opt_zcode,
-                self.opt_house, self.opt_all_drivable, self.opt_use_cache,
-            ):
-                var.trace_add("write", lambda *_: self._on_option_changed())
+            self.bridge = _UiBridge(self)
+            self.bridge.status.connect(self._apply_status)
+            self.bridge.progress.connect(self._apply_progress)
+            self.bridge.busy.connect(self._apply_busy)
+            self.bridge.ref_ok.connect(self._apply_ref_ok)
+            self.bridge.ref_err.connect(self._apply_ref_err)
+            self.bridge.catalog_ready.connect(self._apply_catalog)
+            self.bridge.refresh_cache.connect(self._apply_cache_label)
+            self.bridge.update_summary.connect(self._update_selection_summary)
+            self.bridge.patch_done.connect(self._apply_patch_done)
+
+            self._elapsed_timer = QtCore.QTimer(self)
+            self._elapsed_timer.setInterval(1000)
+            self._elapsed_timer.timeout.connect(self._tick_elapsed)
 
             self._build_ui()
+            self._apply_settings_to_widgets()
             self._populate_tree()
-            self._refresh_cache_label()
+            self._apply_cache_label()
             self._update_selection_summary()
             self._start_catalog_refresh()
 
-            # Auto-load last reference SD image if it still exists.
             last_ref = self.settings.get("last_ref_img") or ""
             if last_ref and Path(last_ref).is_file():
-                self.ref_path_var.set(last_ref)
+                self.ref_edit.setText(last_ref)
                 self._inspect_ref_async(Path(last_ref))
-
-            # Show first-run EULA & automotive safety notice until accepted.
-            if int(self.settings.get("eula_accepted_version", 0)) < EULA_VERSION:
-                self.root.after(80, lambda: self._show_eula_dialog(require_accept=True))
 
         def _t(self, key: str, **kwargs) -> str:
             return tr(self.lang, key, **kwargs)
 
-        def _load_icons(self) -> None:
-            ico = resource_path("assets", "osm2leaf.ico")
-            png = resource_path("assets", "osm2leaf.png")
-            if os.name == "nt" and ico.is_file():
-                try:
-                    self.root.iconbitmap(str(ico))
-                except Exception:
-                    pass
-            if png.is_file():
-                try:
-                    self._icon_photo = tk.PhotoImage(file=str(png))
-                    self.root.iconphoto(True, self._icon_photo)
-                    self._header_logo = self._icon_photo.subsample(3, 3)
-                except Exception:
-                    self._icon_photo = None
-                    self._header_logo = None
+        def _apply_initial_geometry(self) -> None:
+            screen = app.primaryScreen()
+            avail = screen.availableGeometry() if screen is not None else QtCore.QRect(0, 0, 1280, 800)
+            geom = str(self.settings.get("window_geometry") or "940x740")
+            m = re.match(r"^(\d+)x(\d+)", geom.strip())
+            if m:
+                gw = max(760, min(int(m.group(1)), avail.width() - 32))
+                gh = max(620, min(int(m.group(2)), avail.height() - 48))
+            else:
+                gw = min(940, avail.width() - 32)
+                gh = min(740, avail.height() - 48)
+            self.resize(gw, gh)
+            self.move(
+                avail.x() + max(0, (avail.width() - gw) // 2),
+                avail.y() + max(0, (avail.height() - gh) // 2),
+            )
 
         def _current_settings(self) -> dict:
             return {
                 "language": self.lang,
-                "last_ref_img": self.ref_path_var.get().strip(),
+                "last_ref_img": self.ref_edit.text().strip(),
                 "last_out_dir": self.settings.get("last_out_dir", ""),
-                "opt_ev": bool(self.opt_ev.get()),
-                "opt_poi": bool(self.opt_poi.get()),
-                "opt_frway": bool(self.opt_frway.get()),
-                "opt_zcode": bool(self.opt_zcode.get()),
-                "opt_house": self.opt_house.get(),
-                "opt_all_drivable": bool(self.opt_all_drivable.get()),
-                "opt_use_cache": bool(self.opt_use_cache.get()),
+                "opt_ev": bool(self.chk_ev.isChecked()),
+                "opt_poi": bool(self.chk_poi.isChecked()),
+                "opt_frway": bool(self.chk_frway.isChecked()),
+                "opt_zcode": bool(self.chk_zcode.isChecked()),
+                "opt_house": str(self.house_combo.currentText() or "cities"),
+                "opt_all_drivable": bool(self.chk_all_drivable.isChecked()),
+                "opt_use_cache": bool(self.chk_use_cache.isChecked()),
                 "eula_accepted_version": int(self.settings.get("eula_accepted_version", 0)),
-                "window_geometry": self.root.geometry() if self.root.winfo_exists() else self.settings.get("window_geometry", "940x760"),
+                "window_geometry": f"{self.width()}x{self.height()}",
             }
 
         def _persist_settings(self) -> None:
@@ -2719,482 +2975,527 @@ def _run_gui() -> int:
                 pass
 
         def _build_ui(self) -> None:
-            outer = ttk.Frame(self.root, padding=10)
-            outer.pack(fill=tk.BOTH, expand=True)
+            central = QtWidgets.QWidget(self)
+            self.setCentralWidget(central)
+            outer = QtWidgets.QVBoxLayout(central)
+            outer.setContentsMargins(10, 8, 10, 8)
+            outer.setSpacing(6)
 
             # 0. Branded header bar
-            header = ttk.Frame(outer, padding=(2, 0, 2, 8))
-            header.pack(fill=tk.X)
-            if self._header_logo is not None:
-                ttk.Label(header, image=self._header_logo).pack(side=tk.LEFT, padx=(0, 10))
-            title_box = ttk.Frame(header)
-            title_box.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            title_font = ("Segoe UI", 13, "bold") if os.name == "nt" else ("TkDefaultFont", 13, "bold")
-            sub_font = ("Segoe UI", 8) if os.name == "nt" else ("TkDefaultFont", 8)
-            ttk.Label(title_box, text=self._t("win_title"), font=title_font).pack(anchor=tk.W)
-            self.subtitle_lbl = ttk.Label(
-                title_box, text=self._t("subtitle", ver=APP_VERSION), font=sub_font, foreground="#4c5d63"
-            )
-            self.subtitle_lbl.pack(anchor=tk.W)
+            header = QtWidgets.QHBoxLayout()
+            header.setSpacing(10)
+            if not logo_pixmap.isNull():
+                logo_lbl = QtWidgets.QLabel()
+                logo_lbl.setPixmap(
+                    logo_pixmap.scaled(42, 42, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                )
+                logo_lbl.setFixedSize(44, 44)
+                header.addWidget(logo_lbl)
 
-            hdr_btns = ttk.Frame(header)
-            hdr_btns.pack(side=tk.RIGHT)
-            lang_cb = ttk.Combobox(
-                hdr_btns, textvariable=self.lang_var, values=("EN", "PT"), state="readonly", width=4
-            )
-            lang_cb.pack(side=tk.LEFT, padx=(0, 6))
-            lang_cb.bind("<<ComboboxSelected>>", self._on_lang_change)
-            self.eula_btn = ttk.Button(
-                hdr_btns, text=self._t("btn_eula"), command=lambda: self._show_eula_dialog(require_accept=False)
-            )
-            self.eula_btn.pack(side=tk.LEFT, padx=(0, 6))
-            self.about_btn = ttk.Button(hdr_btns, text=self._t("btn_about"), command=self._show_about_dialog)
-            self.about_btn.pack(side=tk.LEFT)
+            title_col = QtWidgets.QVBoxLayout()
+            title_col.setSpacing(1)
+            title_lbl = QtWidgets.QLabel(self._t("win_title"))
+            title_font = QtGui.QFont(title_lbl.font())
+            title_font.setPointSize(14)
+            title_font.setBold(True)
+            title_lbl.setFont(title_font)
+            title_col.addWidget(title_lbl)
 
-            # 1. Reference Image
-            self.ref_frame = ttk.LabelFrame(outer, text=self._t("frame_ref"), padding=10)
-            self.ref_frame.pack(fill=tk.X, pady=(0, 8))
-            ref_top = ttk.Frame(self.ref_frame)
-            ref_top.pack(fill=tk.X)
-            self.ref_path_lbl = ttk.Label(ref_top, text=self._t("lbl_img_path"))
-            self.ref_path_lbl.pack(side=tk.LEFT, padx=(0, 8))
-            self.ref_entry = ttk.Entry(ref_top, textvariable=self.ref_path_var)
-            self.ref_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
-            self.browse_btn = ttk.Button(ref_top, text=self._t("btn_browse"), command=self._on_browse)
-            self.browse_btn.pack(side=tk.LEFT)
-            self.ref_badge_lbl = ttk.Label(
-                self.ref_frame, textvariable=self.ref_badge_var, foreground="#4c5d63"
-            )
-            self.ref_badge_lbl.pack(anchor=tk.W, pady=(5, 0))
+            self.subtitle_lbl = QtWidgets.QLabel(self._t("subtitle", ver=APP_VERSION))
+            self.subtitle_lbl.setObjectName("subtitleLabel")
+            sub_font = QtGui.QFont(self.subtitle_lbl.font())
+            sub_font.setPointSize(8)
+            self.subtitle_lbl.setFont(sub_font)
+            title_col.addWidget(self.subtitle_lbl)
+            header.addLayout(title_col, 1)
 
-            # 2. OpenStreetMap (OSM) Map
-            self.map_frame = ttk.LabelFrame(outer, text=self._t("frame_map"), padding=10)
-            self.map_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+            self.about_btn = QtWidgets.QPushButton(self._t("btn_about"))
+            self.about_btn.clicked.connect(self._show_about_dialog)
+            header.addWidget(self.about_btn)
+            outer.addLayout(header)
 
-            filter_row = ttk.Frame(self.map_frame)
-            filter_row.pack(fill=tk.X, pady=(0, 4))
-            self.sel_map_lbl = ttk.Label(filter_row, text=self._t("lbl_select_map"))
-            self.sel_map_lbl.pack(side=tk.LEFT, padx=(0, 8))
-            self.filter_entry = ttk.Entry(filter_row, textvariable=self.filter_var)
-            self.filter_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            self.filter_entry.insert(0, self._t("filter_placeholder"))
-            self.filter_entry.bind("<FocusIn>", self._on_filter_focus_in)
-            self.filter_entry.bind("<FocusOut>", self._on_filter_focus_out)
-            self.filter_var.trace_add("write", lambda *_: self._on_filter_change())
+            # 1. Reference SD Image
+            self.ref_group = QtWidgets.QGroupBox(_qt_amp(self._t("frame_ref")))
+            self.ref_group.setSizePolicy(
+                QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed
+            )
+            ref_lay = QtWidgets.QVBoxLayout(self.ref_group)
+            ref_lay.setSpacing(5)
+            ref_row = QtWidgets.QHBoxLayout()
+            ref_row.setSpacing(8)
+            self.ref_path_lbl = QtWidgets.QLabel(self._t("lbl_img_path"))
+            ref_row.addWidget(self.ref_path_lbl)
+            self.ref_edit = QtWidgets.QLineEdit()
+            self.ref_edit.setPlaceholderText("SD_navi_stock_backup.img")
+            self.ref_edit.editingFinished.connect(self._on_ref_edit_finished)
+            ref_row.addWidget(self.ref_edit, 1)
+            self.browse_btn = QtWidgets.QPushButton(self._t("btn_browse"))
+            self.browse_btn.clicked.connect(self._on_browse)
+            ref_row.addWidget(self.browse_btn)
+            ref_lay.addLayout(ref_row)
 
-            ttk.Button(
-                filter_row, text=self._t("btn_clear_filter"), width=3, command=self._on_clear_filter
-            ).pack(side=tk.LEFT, padx=(4, 0))
-            self.clear_sel_btn = ttk.Button(
-                filter_row, text=self._t("btn_clear_sel"), command=self._on_clear_selection
-            )
-            self.clear_sel_btn.pack(side=tk.LEFT, padx=(4, 0))
-            self.toggle_btn = ttk.Button(filter_row, text="▲", width=3, command=self._toggle_dropdown)
-            self.toggle_btn.pack(side=tk.LEFT, padx=(4, 0))
+            self.ref_badge_lbl = QtWidgets.QLabel(self._t("ref_none"))
+            self.ref_badge_lbl.setObjectName("hintLabel")
+            self.ref_badge_lbl.setWordWrap(True)
+            ref_lay.addWidget(self.ref_badge_lbl)
+            outer.addWidget(self.ref_group)
 
-            self.tree_container = ttk.Frame(self.map_frame, borderwidth=1, relief=tk.SOLID)
-            self.tree_container.pack(fill=tk.BOTH, expand=True)
+            # Responsive vertical splitter between Map Selection and Options+Progress
+            self.splitter = QtWidgets.QSplitter(Qt.Orientation.Vertical)
+            self.splitter.setChildrenCollapsible(False)
 
-            self.tree = ttk.Treeview(self.tree_container, show="tree", selectmode="browse")
-            vscroll = ttk.Scrollbar(self.tree_container, orient=tk.VERTICAL, command=self.tree.yview)
-            self.tree.configure(yscrollcommand=vscroll.set)
-            self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-            vscroll.pack(side=tk.RIGHT, fill=tk.Y)
+            # 2. OpenStreetMap (OSM) Map Selection
+            self.map_group = QtWidgets.QGroupBox(_qt_amp(self._t("frame_map")))
+            map_lay = QtWidgets.QVBoxLayout(self.map_group)
+            map_lay.setSpacing(6)
 
-            self.tree.bind("<Button-1>", self._on_tree_click)
-            self.tree.bind("<space>", self._on_tree_space)
+            filter_row = QtWidgets.QHBoxLayout()
+            filter_row.setSpacing(6)
+            self.sel_map_lbl = QtWidgets.QLabel(self._t("lbl_select_map"))
+            filter_row.addWidget(self.sel_map_lbl)
+            self.filter_edit = QtWidgets.QLineEdit()
+            self.filter_edit.setPlaceholderText(self._t("filter_placeholder"))
+            self.filter_edit.setClearButtonEnabled(True)
+            self.filter_edit.textChanged.connect(self._on_filter_change)
+            filter_row.addWidget(self.filter_edit, 1)
 
-            summary_row = ttk.Frame(self.map_frame)
-            summary_row.pack(fill=tk.X, pady=(5, 0))
-            self.sel_summary_lbl = ttk.Label(
-                summary_row, textvariable=self.sel_summary_var, foreground="#2c3e44"
-            )
-            self.sel_summary_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            self.cache_hit_lbl = ttk.Label(
-                summary_row, textvariable=self.cache_hit_var, foreground="#156c2f"
-            )
-            self.cache_hit_lbl.pack(side=tk.RIGHT)
+            self.clear_sel_btn = QtWidgets.QPushButton(self._t("btn_clear_sel"))
+            self.clear_sel_btn.clicked.connect(self._on_clear_selection)
+            filter_row.addWidget(self.clear_sel_btn)
 
-            # 3. Selectable Map Options & Extras
-            self.extras_frame = ttk.LabelFrame(outer, text=self._t("frame_opts"), padding=8)
-            self.extras_frame.pack(fill=tk.X, pady=(0, 8))
-            checks_row = ttk.Frame(self.extras_frame)
-            checks_row.pack(fill=tk.X, pady=(0, 4))
-            self.chk_ev = ttk.Checkbutton(checks_row, text=self._t("opt_ev"), variable=self.opt_ev)
-            self.chk_ev.pack(side=tk.LEFT, padx=(0, 12))
-            self.chk_poi = ttk.Checkbutton(checks_row, text=self._t("opt_poi"), variable=self.opt_poi)
-            self.chk_poi.pack(side=tk.LEFT, padx=(0, 12))
-            self.chk_frway = ttk.Checkbutton(checks_row, text=self._t("opt_frway"), variable=self.opt_frway)
-            self.chk_frway.pack(side=tk.LEFT, padx=(0, 12))
-            self.chk_zcode = ttk.Checkbutton(checks_row, text=self._t("opt_zcode"), variable=self.opt_zcode)
-            self.chk_zcode.pack(side=tk.LEFT)
+            self.toggle_btn = QtWidgets.QPushButton("▲")
+            self.toggle_btn.setFixedWidth(34)
+            self.toggle_btn.clicked.connect(self._toggle_dropdown)
+            filter_row.addWidget(self.toggle_btn)
+            map_lay.addLayout(filter_row)
 
-            house_row = ttk.Frame(self.extras_frame)
-            house_row.pack(fill=tk.X, pady=(0, 4))
-            self.lbl_buildings = ttk.Label(house_row, text=self._t("lbl_buildings"))
-            self.lbl_buildings.pack(side=tk.LEFT, padx=(0, 8))
-            house_combo = ttk.Combobox(
-                house_row,
-                textvariable=self.opt_house,
-                values=("off", "cities", "full"),
-                state="readonly",
-                width=12,
-            )
-            house_combo.pack(side=tk.LEFT, padx=(0, 8))
-            self.lbl_buildings_hint = ttk.Label(
-                house_row, text=self._t("buildings_hint"), foreground="#4c5d63"
-            )
-            self.lbl_buildings_hint.pack(side=tk.LEFT)
+            self.tree = QtWidgets.QTreeWidget()
+            self.tree.setHeaderHidden(True)
+            self.tree.setUniformRowHeights(True)
+            self.tree.setAlternatingRowColors(True)
+            self.tree.setMinimumHeight(76)
+            self.tree.itemChanged.connect(self._on_tree_item_changed)
+            map_lay.addWidget(self.tree, 1)
 
-            fleet_row = ttk.Frame(self.extras_frame)
-            fleet_row.pack(fill=tk.X)
-            self.chk_all_drivable = ttk.Checkbutton(
-                fleet_row, text=self._t("opt_all_drivable"), variable=self.opt_all_drivable
-            )
-            self.chk_all_drivable.pack(side=tk.LEFT, padx=(0, 14))
-            self.chk_use_cache = ttk.Checkbutton(
-                fleet_row, text=self._t("opt_use_cache"), variable=self.opt_use_cache
-            )
-            self.chk_use_cache.pack(side=tk.LEFT, padx=(0, 8))
-            self.clear_cache_btn = ttk.Button(
-                fleet_row, text=self._t("btn_clear_cache"), command=self._on_clear_cache, width=13
-            )
-            self.clear_cache_btn.pack(side=tk.RIGHT)
-            ttk.Label(fleet_row, textvariable=self.cache_label_var).pack(side=tk.RIGHT, padx=(0, 8))
+            summary_row = QtWidgets.QHBoxLayout()
+            summary_row.setSpacing(8)
+            self.sel_summary_lbl = QtWidgets.QLabel(self._t("sel_none"))
+            self.sel_summary_lbl.setObjectName("summaryLabel")
+            self.sel_summary_lbl.setWordWrap(True)
+            summary_row.addWidget(self.sel_summary_lbl, 1)
 
-            # 4. Progress bar & live activity log
-            self.prog_frame = ttk.LabelFrame(outer, text=self._t("frame_prog"), padding=8)
-            self.prog_frame.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
+            self.cache_hit_lbl = QtWidgets.QLabel("")
+            self.cache_hit_lbl.setObjectName("cacheHitBadge")
+            self.cache_hit_lbl.setVisible(False)
+            summary_row.addWidget(self.cache_hit_lbl)
+            map_lay.addLayout(summary_row)
 
-            prog_top = ttk.Frame(self.prog_frame)
-            prog_top.pack(fill=tk.X, pady=(0, 6))
-            self.progressbar = ttk.Progressbar(
-                prog_top, mode="determinate", maximum=100, variable=self.progress_var
-            )
-            self.progressbar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
-            ttk.Label(prog_top, textvariable=self.pct_var, width=5, anchor=tk.E).pack(side=tk.LEFT, padx=(0, 6))
-            ttk.Label(prog_top, textvariable=self.elapsed_var, width=8, anchor=tk.E, foreground="#4c5d63").pack(
-                side=tk.LEFT, padx=(0, 8)
-            )
-            self.open_out_btn = ttk.Button(
-                prog_top, text=self._t("btn_open_out"), command=self._on_open_output, state=tk.DISABLED, width=11
-            )
-            self.open_out_btn.pack(side=tk.LEFT, padx=(0, 4))
-            self.open_log_btn = ttk.Button(
-                prog_top, text=self._t("btn_open_log"), command=self._on_open_log, width=9
-            )
-            self.open_log_btn.pack(side=tk.LEFT, padx=(0, 4))
-            self.clear_log_btn = ttk.Button(
-                prog_top, text=self._t("btn_clear_log"), command=self._on_clear_log, width=7
-            )
-            self.clear_log_btn.pack(side=tk.LEFT)
+            self.splitter.addWidget(self.map_group)
 
-            log_box = ttk.Frame(self.prog_frame, borderwidth=1, relief=tk.SOLID)
-            log_box.pack(fill=tk.BOTH, expand=True)
-            log_font = ("Consolas", 9) if os.name == "nt" else ("TkFixedFont", 9)
-            self.log_text = tk.Text(
-                log_box, height=7, wrap=tk.WORD, font=log_font, state=tk.DISABLED
-            )
-            log_scroll = ttk.Scrollbar(log_box, orient=tk.VERTICAL, command=self.log_text.yview)
-            self.log_text.configure(yscrollcommand=log_scroll.set)
-            self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-            log_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+            # Bottom pane container: Options + Progress & Activity Log
+            lower_pane = QtWidgets.QWidget()
+            lower_lay = QtWidgets.QVBoxLayout(lower_pane)
+            lower_lay.setContentsMargins(0, 0, 0, 0)
+            lower_lay.setSpacing(8)
 
-            # 5. Bottom status bar + action buttons
-            bottom = ttk.Frame(outer)
-            bottom.pack(fill=tk.X)
-            ttk.Label(bottom, textvariable=self.status_var, anchor=tk.W).pack(
-                side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 8)
+            # 3. Map Options & Extras (responsive grid — never squished vertically)
+            self.extras_group = QtWidgets.QGroupBox(_qt_amp(self._t("frame_opts")))
+            self.extras_group.setSizePolicy(
+                QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed
             )
-            self.patch_btn = ttk.Button(bottom, text=self._t("btn_patch"), command=self._on_patch, width=16)
-            self.patch_btn.pack(side=tk.RIGHT, padx=(6, 0))
-            self.download_btn = ttk.Button(bottom, text=self._t("btn_download"), command=self._on_download, width=11)
-            self.download_btn.pack(side=tk.RIGHT, padx=(6, 0))
-            self.cancel_btn = ttk.Button(bottom, text=self._t("btn_cancel"), command=self._on_cancel, width=11)
-            self.cancel_btn.pack(side=tk.RIGHT)
+            opts_lay = QtWidgets.QVBoxLayout(self.extras_group)
+            opts_lay.setSpacing(3)
+            opts_lay.setContentsMargins(4, 2, 4, 2)
 
-            self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+            checks_grid = QtWidgets.QGridLayout()
+            checks_grid.setHorizontalSpacing(14)
+            checks_grid.setVerticalSpacing(4)
+            self.chk_ev = QtWidgets.QCheckBox(_qt_amp(self._t("opt_ev")))
+            self.chk_poi = QtWidgets.QCheckBox(_qt_amp(self._t("opt_poi")))
+            self.chk_frway = QtWidgets.QCheckBox(_qt_amp(self._t("opt_frway")))
+            self.chk_zcode = QtWidgets.QCheckBox(_qt_amp(self._t("opt_zcode")))
+            checks_grid.addWidget(self.chk_ev, 0, 0)
+            checks_grid.addWidget(self.chk_poi, 0, 1)
+            checks_grid.addWidget(self.chk_frway, 0, 2)
+            checks_grid.addWidget(self.chk_zcode, 0, 3)
+            checks_grid.setColumnStretch(4, 1)
+            opts_lay.addLayout(checks_grid)
+
+            house_row = QtWidgets.QHBoxLayout()
+            house_row.setSpacing(8)
+            self.lbl_buildings = QtWidgets.QLabel(self._t("lbl_buildings"))
+            house_row.addWidget(self.lbl_buildings)
+            self.house_combo = QtWidgets.QComboBox()
+            self.house_combo.addItems(["off", "cities", "full"])
+            self.house_combo.setMinimumWidth(92)
+            house_row.addWidget(self.house_combo)
+            self.lbl_buildings_hint = QtWidgets.QLabel(self._t("buildings_hint"))
+            self.lbl_buildings_hint.setObjectName("hintLabel")
+            self.lbl_buildings_hint.setWordWrap(True)
+            house_row.addWidget(self.lbl_buildings_hint, 1)
+            opts_lay.addLayout(house_row)
+
+            fleet_grid = QtWidgets.QGridLayout()
+            fleet_grid.setHorizontalSpacing(12)
+            fleet_grid.setVerticalSpacing(4)
+            self.chk_all_drivable = QtWidgets.QCheckBox(_qt_amp(self._t("opt_all_drivable")))
+            self.chk_use_cache = QtWidgets.QCheckBox(_qt_amp(self._t("opt_use_cache")))
+            fleet_grid.addWidget(self.chk_all_drivable, 0, 0)
+            fleet_grid.addWidget(self.chk_use_cache, 0, 1, 1, 2)
+            self.cache_lbl = QtWidgets.QLabel(self._t("cache_empty"))
+            self.cache_lbl.setObjectName("hintLabel")
+            self.cache_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.clear_cache_btn = QtWidgets.QPushButton(_qt_amp(self._t("btn_clear_cache")))
+            self.clear_cache_btn.clicked.connect(self._on_clear_cache)
+            fleet_grid.addWidget(self.cache_lbl, 1, 0, 1, 2)
+            fleet_grid.addWidget(self.clear_cache_btn, 1, 2)
+            fleet_grid.setColumnStretch(0, 1)
+            fleet_grid.setColumnStretch(1, 1)
+            opts_lay.addLayout(fleet_grid)
+
+            lower_lay.addWidget(self.extras_group)
+
+            # 4. Progress & Activity Log (Open Log & Clear intentionally removed)
+            self.prog_group = QtWidgets.QGroupBox(_qt_amp(self._t("frame_prog")))
+            prog_lay = QtWidgets.QVBoxLayout(self.prog_group)
+            prog_lay.setSpacing(6)
+
+            prog_top = QtWidgets.QHBoxLayout()
+            prog_top.setSpacing(8)
+            self.progress_bar = QtWidgets.QProgressBar()
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
+            self.progress_bar.setTextVisible(False)
+            prog_top.addWidget(self.progress_bar, 1)
+
+            self.pct_lbl = QtWidgets.QLabel("0%")
+            self.pct_lbl.setFixedWidth(40)
+            self.pct_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            prog_top.addWidget(self.pct_lbl)
+
+            self.elapsed_lbl = QtWidgets.QLabel("00:00")
+            self.elapsed_lbl.setObjectName("hintLabel")
+            self.elapsed_lbl.setFixedWidth(56)
+            self.elapsed_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            prog_top.addWidget(self.elapsed_lbl)
+
+            self.open_out_btn = QtWidgets.QPushButton(self._t("btn_open_out"))
+            self.open_out_btn.setEnabled(False)
+            self.open_out_btn.clicked.connect(self._on_open_output)
+            prog_top.addWidget(self.open_out_btn)
+            prog_lay.addLayout(prog_top)
+
+            self.log_text = QtWidgets.QPlainTextEdit()
+            self.log_text.setObjectName("logBox")
+            self.log_text.setReadOnly(True)
+            self.log_text.setMaximumBlockCount(1500)
+            self.log_text.setMinimumHeight(56)
+            log_font = QtGui.QFont("Consolas" if os.name == "nt" else "Monospace", 9)
+            log_font.setStyleHint(QtGui.QFont.StyleHint.Monospace)
+            self.log_text.setFont(log_font)
+            prog_lay.addWidget(self.log_text, 1)
+
+            # Keep extras_group at full natural height so buttons are never squished.
+            self.extras_group.setMinimumHeight(self.extras_group.sizeHint().height())
+            lower_lay.addWidget(self.prog_group, 1)
+            lower_lay.setSpacing(6)
+            self.splitter.addWidget(lower_pane)
+            self.splitter.setStretchFactor(0, 3)
+            self.splitter.setStretchFactor(1, 2)
+            outer.addWidget(self.splitter, 1)
+
+            # 5. Bottom action bar (pinned outside splitter — never clipped)
+            bottom = QtWidgets.QHBoxLayout()
+            bottom.setSpacing(8)
+            self.status_lbl = QtWidgets.QLabel(self._t("status_ready"))
+            self.status_lbl.setSizePolicy(
+                QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred
+            )
+            bottom.addWidget(self.status_lbl, 1)
+
+            self.cancel_btn = QtWidgets.QPushButton(self._t("btn_cancel"))
+            self.cancel_btn.setMinimumWidth(96)
+            self.cancel_btn.clicked.connect(self._on_cancel)
+            bottom.addWidget(self.cancel_btn)
+
+            self.download_btn = QtWidgets.QPushButton(self._t("btn_download"))
+            self.download_btn.setMinimumWidth(104)
+            self.download_btn.clicked.connect(self._on_download)
+            bottom.addWidget(self.download_btn)
+
+            self.patch_btn = QtWidgets.QPushButton(self._t("btn_patch"))
+            self.patch_btn.setObjectName("primaryButton")
+            self.patch_btn.setMinimumWidth(138)
+            self.patch_btn.clicked.connect(self._on_patch)
+            bottom.addWidget(self.patch_btn)
+            outer.addLayout(bottom)
+
+            # Wire option persistence after widgets exist.
+            for chk in (self.chk_ev, self.chk_poi, self.chk_frway, self.chk_zcode, self.chk_all_drivable, self.chk_use_cache):
+                chk.toggled.connect(self._on_option_changed)
+            self.house_combo.currentTextChanged.connect(self._on_option_changed)
+
+        def _apply_settings_to_widgets(self) -> None:
+            for chk, key in (
+                (self.chk_ev, "opt_ev"),
+                (self.chk_poi, "opt_poi"),
+                (self.chk_frway, "opt_frway"),
+                (self.chk_zcode, "opt_zcode"),
+                (self.chk_all_drivable, "opt_all_drivable"),
+                (self.chk_use_cache, "opt_use_cache"),
+            ):
+                chk.blockSignals(True)
+                chk.setChecked(bool(self.settings.get(key, True)))
+                chk.blockSignals(False)
+
+            self.house_combo.blockSignals(True)
+            h_val = str(self.settings.get("opt_house", "cities"))
+            self.house_combo.setCurrentText(h_val if h_val in ("off", "cities", "full") else "cities")
+            self.house_combo.blockSignals(False)
 
         def _apply_language(self) -> None:
-            self.subtitle_lbl.configure(text=self._t("subtitle", ver=APP_VERSION))
-            self.eula_btn.configure(text=self._t("btn_eula"))
-            self.about_btn.configure(text=self._t("btn_about"))
-            self.ref_frame.configure(text=self._t("frame_ref"))
-            self.ref_path_lbl.configure(text=self._t("lbl_img_path"))
-            self.browse_btn.configure(text=self._t("btn_browse"))
-            self.map_frame.configure(text=self._t("frame_map"))
-            self.sel_map_lbl.configure(text=self._t("lbl_select_map"))
-            self.clear_sel_btn.configure(text=self._t("btn_clear_sel"))
-            if self._filter_placeholder_active:
-                self.filter_entry.delete(0, tk.END)
-                self.filter_entry.insert(0, self._t("filter_placeholder"))
-            self.extras_frame.configure(text=self._t("frame_opts"))
-            self.chk_ev.configure(text=self._t("opt_ev"))
-            self.chk_poi.configure(text=self._t("opt_poi"))
-            self.chk_frway.configure(text=self._t("opt_frway"))
-            self.chk_zcode.configure(text=self._t("opt_zcode"))
-            self.lbl_buildings.configure(text=self._t("lbl_buildings"))
-            self.lbl_buildings_hint.configure(text=self._t("buildings_hint"))
-            self.chk_all_drivable.configure(text=self._t("opt_all_drivable"))
-            self.chk_use_cache.configure(text=self._t("opt_use_cache"))
-            self.clear_cache_btn.configure(text=self._t("btn_clear_cache"))
-            self.prog_frame.configure(text=self._t("frame_prog"))
-            self.open_out_btn.configure(text=self._t("btn_open_out"))
-            self.open_log_btn.configure(text=self._t("btn_open_log"))
-            self.clear_log_btn.configure(text=self._t("btn_clear_log"))
-            self.patch_btn.configure(text=self._t("btn_patch"))
-            self.download_btn.configure(text=self._t("btn_download"))
-            self.cancel_btn.configure(text=self._t("btn_cancel"))
+            self.setWindowTitle(self._t("win_title"))
+            self.subtitle_lbl.setText(self._t("subtitle", ver=APP_VERSION))
+            self.about_btn.setText(self._t("btn_about"))
+            self.ref_group.setTitle(_qt_amp(self._t("frame_ref")))
+            self.ref_path_lbl.setText(self._t("lbl_img_path"))
+            self.browse_btn.setText(_qt_amp(self._t("btn_browse")))
+            self.map_group.setTitle(_qt_amp(self._t("frame_map")))
+            self.sel_map_lbl.setText(self._t("lbl_select_map"))
+            self.filter_edit.setPlaceholderText(self._t("filter_placeholder"))
+            self.clear_sel_btn.setText(_qt_amp(self._t("btn_clear_sel")))
+            self.extras_group.setTitle(_qt_amp(self._t("frame_opts")))
+            self.chk_ev.setText(_qt_amp(self._t("opt_ev")))
+            self.chk_poi.setText(_qt_amp(self._t("opt_poi")))
+            self.chk_frway.setText(_qt_amp(self._t("opt_frway")))
+            self.chk_zcode.setText(_qt_amp(self._t("opt_zcode")))
+            self.lbl_buildings.setText(self._t("lbl_buildings"))
+            self.lbl_buildings_hint.setText(self._t("buildings_hint"))
+            self.chk_all_drivable.setText(_qt_amp(self._t("opt_all_drivable")))
+            self.chk_use_cache.setText(_qt_amp(self._t("opt_use_cache")))
+            self.clear_cache_btn.setText(_qt_amp(self._t("btn_clear_cache")))
+            self.prog_group.setTitle(_qt_amp(self._t("frame_prog")))
+            self.open_out_btn.setText(_qt_amp(self._t("btn_open_out")))
+            self.patch_btn.setText(_qt_amp(self._t("btn_patch")))
+            self.download_btn.setText(_qt_amp(self._t("btn_download")))
+            self.cancel_btn.setText(_qt_amp(self._t("btn_cancel")))
             if not self.busy:
-                self.status_var.set(self._t("status_ready"))
-            if self.ref_info is None and not self.ref_path_var.get().strip():
-                self.ref_badge_var.set(self._t("ref_none"))
+                self.status_lbl.setText(self._t("status_ready"))
+            if self.ref_info is None and not self.ref_edit.text().strip():
+                self.ref_badge_lbl.setText(self._t("ref_none"))
             elif self.ref_info is not None:
-                self._update_ref_badge(self.ref_info)
-            self._refresh_cache_label()
+                self._apply_ref_ok(self.ref_info)
+            self._apply_cache_label()
             self._update_selection_summary()
 
-        def _on_lang_change(self, _event=None) -> None:
-            new_lang = self.lang_var.get().strip().lower()
+        def _on_lang_change(self, text: str) -> None:
+            new_lang = text.strip().lower()
             if new_lang in UI_STRINGS and new_lang != self.lang:
                 self.lang = new_lang
                 self._apply_language()
                 self._persist_settings()
 
-        def _on_option_changed(self) -> None:
+        def _on_option_changed(self, *_args) -> None:
             self._update_selection_summary()
             self._persist_settings()
 
-        def _show_eula_dialog(self, *, require_accept: bool) -> None:
-            dlg = tk.Toplevel(self.root)
-            dlg.title(self._t("eula_title"))
-            dlg.geometry("660x480")
-            dlg.minsize(520, 380)
-            dlg.transient(self.root)
-            dlg.grab_set()
-            if self._icon_photo is not None:
-                try:
-                    dlg.iconphoto(False, self._icon_photo)
-                except Exception:
-                    pass
+        def _show_eula_dialog(self) -> None:
+            dlg = QtWidgets.QDialog(self)
+            dlg.setWindowTitle(self._t("eula_title"))
+            dlg.resize(660, 480)
+            dlg.setMinimumSize(480, 360)
+            lay = QtWidgets.QVBoxLayout(dlg)
+            lay.setContentsMargins(14, 14, 14, 14)
+            lay.setSpacing(10)
 
-            body = ttk.Frame(dlg, padding=12)
-            body.pack(fill=tk.BOTH, expand=True)
-
-            hdr = ttk.Frame(body)
-            hdr.pack(fill=tk.X, pady=(0, 8))
-            if self._header_logo is not None:
-                ttk.Label(hdr, image=self._header_logo).pack(side=tk.LEFT, padx=(0, 10))
-            title_font = ("Segoe UI", 11, "bold") if os.name == "nt" else ("TkDefaultFont", 11, "bold")
-            ttk.Label(hdr, text=self._t("eula_title"), font=title_font).pack(side=tk.LEFT)
-
-            txt_frame = ttk.Frame(body, borderwidth=1, relief=tk.SOLID)
-            txt_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
-            log_font = ("Consolas", 9) if os.name == "nt" else ("TkFixedFont", 9)
-            txt = tk.Text(txt_frame, wrap=tk.WORD, font=log_font, padx=8, pady=8)
-            sc = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=txt.yview)
-            txt.configure(yscrollcommand=sc.set)
-            txt.insert("1.0", load_eula_text())
-            txt.configure(state=tk.DISABLED)
-            txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-            sc.pack(side=tk.RIGHT, fill=tk.Y)
-
-            btns = ttk.Frame(body)
-            btns.pack(fill=tk.X)
-            if require_accept:
-                accepted = tk.BooleanVar(value=False)
-
-                def _on_accept() -> None:
-                    self.settings["eula_accepted_version"] = EULA_VERSION
-                    self._persist_settings()
-                    dlg.destroy()
-
-                def _on_decline() -> None:
-                    dlg.destroy()
-                    self._on_close()
-
-                accept_btn = ttk.Button(
-                    btns, text=self._t("eula_accept"), command=_on_accept, state=tk.DISABLED
+            hdr = QtWidgets.QHBoxLayout()
+            if not logo_pixmap.isNull():
+                ic = QtWidgets.QLabel()
+                ic.setPixmap(
+                    logo_pixmap.scaled(36, 36, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
                 )
-                ttk.Checkbutton(
-                    body,
-                    text=self._t("eula_check"),
-                    variable=accepted,
-                    command=lambda: accept_btn.configure(
-                        state=tk.NORMAL if accepted.get() else tk.DISABLED
-                    ),
-                ).pack(anchor=tk.W, before=btns, pady=(0, 8))
-                accept_btn.pack(side=tk.RIGHT, padx=(6, 0))
-                ttk.Button(btns, text=self._t("eula_decline"), command=_on_decline).pack(side=tk.RIGHT)
-                dlg.protocol("WM_DELETE_WINDOW", _on_decline)
-            else:
-                ttk.Button(btns, text=self._t("eula_close"), command=dlg.destroy).pack(side=tk.RIGHT)
-                dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+                hdr.addWidget(ic)
+            tl = QtWidgets.QLabel(self._t("eula_title"))
+            tf = QtGui.QFont(tl.font())
+            tf.setPointSize(11)
+            tf.setBold(True)
+            tl.setFont(tf)
+            hdr.addWidget(tl, 1)
+            lay.addLayout(hdr)
+
+            txt = QtWidgets.QPlainTextEdit()
+            txt.setObjectName("logBox")
+            txt.setReadOnly(True)
+            txt.setPlainText(load_eula_text())
+            lf = QtGui.QFont("Consolas" if os.name == "nt" else "Monospace", 9)
+            lf.setStyleHint(QtGui.QFont.StyleHint.Monospace)
+            txt.setFont(lf)
+            lay.addWidget(txt, 1)
+
+            btns = QtWidgets.QHBoxLayout()
+            btns.addStretch(1)
+            close_btn = QtWidgets.QPushButton(self._t("eula_close"))
+            close_btn.clicked.connect(dlg.accept)
+            btns.addWidget(close_btn)
+            lay.addLayout(btns)
+            dlg.exec()
 
         def _show_about_dialog(self) -> None:
-            dlg = tk.Toplevel(self.root)
-            dlg.title(self._t("about_title"))
-            dlg.resizable(False, False)
-            dlg.transient(self.root)
-            dlg.grab_set()
-            body = ttk.Frame(dlg, padding=16)
-            body.pack(fill=tk.BOTH, expand=True)
-            if self._icon_photo is not None:
-                ttk.Label(body, image=self._icon_photo).pack(pady=(0, 8))
-            ttk.Label(
-                body,
-                text=self._t("about_body", ver=APP_VERSION),
-                justify=tk.CENTER,
-            ).pack(pady=(0, 12))
-            ttk.Button(body, text=self._t("eula_close"), command=dlg.destroy).pack()
+            dlg = QtWidgets.QDialog(self)
+            dlg.setWindowTitle(self._t("about_title"))
+            dlg.setMinimumWidth(420)
+            lay = QtWidgets.QVBoxLayout(dlg)
+            lay.setContentsMargins(20, 18, 20, 16)
+            lay.setSpacing(10)
+            if not logo_pixmap.isNull():
+                ic = QtWidgets.QLabel()
+                ic.setPixmap(
+                    logo_pixmap.scaled(88, 88, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                )
+                ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                lay.addWidget(ic)
+            body = QtWidgets.QLabel(self._t("about_body", ver=APP_VERSION))
+            body.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            body.setWordWrap(True)
+            lay.addWidget(body)
+            close_btn = QtWidgets.QPushButton(self._t("eula_close"))
+            close_btn.clicked.connect(dlg.accept)
+            btn_row = QtWidgets.QHBoxLayout()
+            btn_row.addStretch(1)
+            btn_row.addWidget(close_btn)
+            btn_row.addStretch(1)
+            lay.addLayout(btn_row)
+            dlg.exec()
 
         def _append_log(self, text: str) -> None:
             is_dl_pct = bool(re.match(r"^\[\d+/\d+\] Downloading .+: \d+\.\d+%", text))
-            self.log_text.configure(state=tk.NORMAL)
             if is_dl_pct and self._last_log_was_dl_pct:
-                self.log_text.delete("end-2l", "end-1l")
-            self.log_text.insert(tk.END, text + "\n")
-            line_count = int(self.log_text.index("end-1c").split(".")[0])
-            if line_count > 1500:
-                self.log_text.delete("1.0", f"{line_count - 1500}.0")
-            self.log_text.see(tk.END)
-            self.log_text.configure(state=tk.DISABLED)
+                cursor = self.log_text.textCursor()
+                cursor.movePosition(QtGui.QTextCursor.MoveOperation.End)
+                cursor.movePosition(QtGui.QTextCursor.MoveOperation.StartOfBlock, QtGui.QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
+                cursor.insertText(text)
+            else:
+                self.log_text.appendPlainText(text)
+            sb = self.log_text.verticalScrollBar()
+            sb.setValue(sb.maximum())
             self._last_log_was_dl_pct = is_dl_pct
 
+        def _apply_status(self, text: str) -> None:
+            self.status_lbl.setText(text)
+            self.status_lbl.setToolTip(text)
+            self._append_log(text)
+
+        def _apply_progress(self, pct: float) -> None:
+            clamped = max(0.0, min(100.0, float(pct)))
+            self.progress_bar.setValue(int(round(clamped)))
+            self.pct_lbl.setText(f"{int(round(clamped))}%")
+
+        def _tick_elapsed(self) -> None:
+            if self.busy and self._job_start_time is not None:
+                self.elapsed_lbl.setText(_fmt_elapsed(time.monotonic() - self._job_start_time))
+
+        def _apply_busy(self, busy: bool) -> None:
+            self.busy = busy
+            enabled = not busy
+            self.browse_btn.setEnabled(enabled)
+            self.download_btn.setEnabled(enabled)
+            self.patch_btn.setEnabled(enabled)
+            self.ref_edit.setEnabled(enabled)
+            self.clear_cache_btn.setEnabled(enabled)
+            self.clear_sel_btn.setEnabled(enabled)
+            self.tree.setEnabled(enabled)
+            if busy:
+                self._job_start_time = time.monotonic()
+                self.elapsed_lbl.setText("00:00")
+                self._elapsed_timer.start()
+            else:
+                self._elapsed_timer.stop()
+                if self._job_start_time is not None:
+                    self.elapsed_lbl.setText(_fmt_elapsed(time.monotonic() - self._job_start_time))
+                self._job_start_time = None
+
         def _set_status(self, text: str) -> None:
-            def _apply() -> None:
-                self.status_var.set(text)
-                self._append_log(text)
-            self.root.after(0, _apply)
+            self.bridge.status.emit(text)
 
         def _set_progress(self, pct: float) -> None:
-            clamped = max(0.0, min(100.0, float(pct)))
-            def _apply() -> None:
-                self.progress_var.set(clamped)
-                self.pct_var.set(f"{int(round(clamped))}%")
-            self.root.after(0, _apply)
+            self.bridge.progress.emit(pct)
 
-        def _start_elapsed_timer(self) -> None:
-            self._job_start_time = time.monotonic()
-            self.elapsed_var.set("00:00")
+        def _set_busy(self, busy: bool) -> None:
+            self.bridge.busy.emit(busy)
 
-            def _tick() -> None:
-                if not self.busy or self._job_start_time is None:
-                    return
-                self.elapsed_var.set(_fmt_elapsed(time.monotonic() - self._job_start_time))
-                self._timer_after_id = self.root.after(1000, _tick)
+        def _apply_ref_ok(self, info: dict) -> None:
+            label = info["db_info"] or info["clarion_id"] or "QY8 SD"
+            tiles = int(info.get("tile_count", 0))
+            sz = _fmt_bytes(info["size_bytes"])
+            if tiles >= 30:
+                self.ref_badge_lbl.setText(self._t("ref_stock", label=label, tiles=tiles, size=sz))
+                self.ref_badge_lbl.setObjectName("badgeStock")
+            else:
+                self.ref_badge_lbl.setText(self._t("ref_compact", label=label, tiles=tiles, size=sz))
+                self.ref_badge_lbl.setObjectName("badgeCompact")
+            self.ref_badge_lbl.style().unpolish(self.ref_badge_lbl)
+            self.ref_badge_lbl.style().polish(self.ref_badge_lbl)
+            self._update_selection_summary()
 
-            self._timer_after_id = self.root.after(1000, _tick)
+        def _apply_ref_err(self, err_s: str) -> None:
+            self.ref_badge_lbl.setText(self._t("ref_invalid", err=err_s))
+            self.ref_badge_lbl.setObjectName("badgeInvalid")
+            self.ref_badge_lbl.style().unpolish(self.ref_badge_lbl)
+            self.ref_badge_lbl.style().polish(self.ref_badge_lbl)
+            self._update_selection_summary()
 
-        def _stop_elapsed_timer(self) -> str:
-            if self._timer_after_id is not None:
-                try:
-                    self.root.after_cancel(self._timer_after_id)
-                except Exception:
-                    pass
-                self._timer_after_id = None
-            elapsed = _fmt_elapsed(time.monotonic() - self._job_start_time) if self._job_start_time else "00:00"
-            self.elapsed_var.set(elapsed)
-            self._job_start_time = None
-            return elapsed
-
-        def _on_clear_log(self) -> None:
-            self.log_text.configure(state=tk.NORMAL)
-            self.log_text.delete("1.0", tk.END)
-            self.log_text.configure(state=tk.DISABLED)
-            self._last_log_was_dl_pct = False
-
-        def _on_open_output(self) -> None:
-            if self.last_output_path is not None:
-                try:
-                    reveal_in_file_manager(self.last_output_path)
-                except Exception as exc:
-                    messagebox.showerror(self._t("dlg_open_log_err"), str(exc))
-
-        def _refresh_cache_label(self) -> None:
-            def _update() -> None:
-                cnt, sz = build_cache_stats(self.cache_dir)
-                if cnt == 0 and sz == 0:
-                    self.cache_label_var.set(self._t("cache_empty"))
-                else:
-                    self.cache_label_var.set(self._t("cache_info", cnt=cnt, size=_fmt_bytes(sz)))
-            self.root.after(0, _update)
+        def _apply_cache_label(self) -> None:
+            cnt, sz = build_cache_stats(self.cache_dir)
+            if cnt == 0 and sz == 0:
+                self.cache_lbl.setText(self._t("cache_empty"))
+            else:
+                self.cache_lbl.setText(self._t("cache_info", cnt=cnt, size=_fmt_bytes(sz)))
 
         def _on_clear_cache(self) -> None:
             if self.busy:
                 return
             cnt, sz = build_cache_stats(self.cache_dir)
             if cnt == 0 and sz == 0:
-                messagebox.showinfo(self._t("dlg_cache_empty_title"), self._t("dlg_cache_empty_body"))
-                return
-            if not messagebox.askyesno(
-                self._t("dlg_cache_clear_title"),
-                self._t("dlg_cache_clear_body", cnt=cnt, size=_fmt_bytes(sz)),
-            ):
-                return
-            freed = clear_build_cache(self.cache_dir)
-            self._refresh_cache_label()
-            self._update_selection_summary()
-            self._set_status(self._t("status_cache_cleared", size=_fmt_bytes(freed)))
-
-        def _on_open_log(self) -> None:
-            log_path = self.cache_dir / "last_patch.log"
-            if not log_path.is_file():
-                messagebox.showinfo(
-                    self._t("dlg_no_log_title"), self._t("dlg_no_log_body", path=log_path)
+                QtWidgets.QMessageBox.information(
+                    self, self._t("dlg_cache_empty_title"), self._t("dlg_cache_empty_body")
                 )
                 return
-            try:
-                if os.name == "nt":
-                    os.startfile(str(log_path))  # type: ignore[attr-defined]
-                else:
-                    subprocess.Popen(["xdg-open", str(log_path)], **_win_no_window_kwargs())
-            except Exception as exc:
-                messagebox.showerror(self._t("dlg_open_log_err"), str(exc))
+            ans = QtWidgets.QMessageBox.question(
+                self,
+                self._t("dlg_cache_clear_title"),
+                self._t("dlg_cache_clear_body", cnt=cnt, size=_fmt_bytes(sz)),
+            )
+            if ans != QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+            freed = clear_build_cache(self.cache_dir)
+            self._apply_cache_label()
+            self._update_selection_summary()
+            self._apply_status(self._t("status_cache_cleared", size=_fmt_bytes(freed)))
 
-        def _set_busy(self, busy: bool) -> None:
-            def _apply() -> None:
-                self.busy = busy
-                state = tk.DISABLED if busy else tk.NORMAL
-                self.browse_btn.configure(state=state)
-                self.download_btn.configure(state=state)
-                self.patch_btn.configure(state=state)
-                self.ref_entry.configure(state=state)
-                self.clear_cache_btn.configure(state=state)
-                self.clear_sel_btn.configure(state=state)
-                if busy:
-                    self._start_elapsed_timer()
-                else:
-                    self._stop_elapsed_timer()
-            self.root.after(0, _apply)
-
-        def _update_ref_badge(self, info: dict) -> None:
-            label = info["db_info"] or info["clarion_id"] or "QY8 SD"
-            tiles = int(info.get("tile_count", 0))
-            sz = _fmt_bytes(info["size_bytes"])
-            if tiles >= 30:
-                self.ref_badge_var.set(self._t("ref_stock", label=label, tiles=tiles, size=sz))
-                self.ref_badge_lbl.configure(foreground="#156c2f")
-            else:
-                self.ref_badge_var.set(self._t("ref_compact", label=label, tiles=tiles, size=sz))
-                self.ref_badge_lbl.configure(foreground="#9a5b00")
+        def _on_open_output(self) -> None:
+            if self.last_output_path is not None:
+                try:
+                    reveal_in_file_manager(self.last_output_path)
+                except Exception as exc:
+                    QtWidgets.QMessageBox.critical(self, self._t("dlg_open_log_err"), str(exc))
 
         def _current_extras(self) -> ExtrasOptions:
             return ExtrasOptions(
-                ev=bool(self.opt_ev.get()),
-                poi=bool(self.opt_poi.get()),
-                frway=bool(self.opt_frway.get()),
-                zcode=bool(self.opt_zcode.get()),
-                house_mode=self.opt_house.get(),
-                all_drivable=bool(self.opt_all_drivable.get()),
-                use_build_cache=bool(self.opt_use_cache.get()),
+                ev=bool(self.chk_ev.isChecked()),
+                poi=bool(self.chk_poi.isChecked()),
+                frway=bool(self.chk_frway.isChecked()),
+                zcode=bool(self.chk_zcode.isChecked()),
+                house_mode=str(self.house_combo.currentText() or "cities"),
+                all_drivable=bool(self.chk_all_drivable.isChecked()),
+                use_build_cache=bool(self.chk_use_cache.isChecked()),
             )
 
         def _update_selection_summary(self) -> None:
             targets = self.selection.minimal_pbf_targets()
             if not targets:
-                self.sel_summary_var.set(self._t("sel_none"))
-                self.cache_hit_var.set("")
+                self.sel_summary_lbl.setText(self._t("sel_none"))
+                self.cache_hit_lbl.setVisible(False)
                 return
             cached_paths: list[Path] = []
             cached = 0
@@ -3207,11 +3508,11 @@ def _run_gui() -> int:
             names = ", ".join(n.name for n in targets[:4])
             if len(targets) > 4:
                 names += f" (+{len(targets) - 4})"
-            self.sel_summary_var.set(
+            self.sel_summary_lbl.setText(
                 self._t("sel_summary", names=names, cached=cached, missing=missing)
             )
             hit_txt = ""
-            if missing == 0 and self.ref_info is not None and self.opt_use_cache.get():
+            if missing == 0 and self.ref_info is not None and self.chk_use_cache.isChecked():
                 if not self._installed_backend_probed:
                     self._installed_backend_probed = True
                     try:
@@ -3219,175 +3520,169 @@ def _run_gui() -> int:
                     except Exception:
                         self._installed_backend_cache = None
                 ck = compute_build_cache_key(
-                    self.ref_info, targets, cached_paths, self._current_extras(),
+                    self.ref_info,
+                    targets,
+                    cached_paths,
+                    self._current_extras(),
                     backend=self._installed_backend_cache,
                 )
                 if ck is not None and load_build_cache(self.cache_dir, ck) is not None:
                     hit_txt = self._t("cache_hit_badge")
-            self.cache_hit_var.set(hit_txt)
+            if hit_txt:
+                self.cache_hit_lbl.setText(hit_txt)
+                self.cache_hit_lbl.setVisible(True)
+            else:
+                self.cache_hit_lbl.setVisible(False)
 
-        def _current_query(self) -> str:
-            if self._filter_placeholder_active:
-                return ""
-            return self.filter_var.get()
-
-        def _on_filter_focus_in(self, _event) -> None:
-            if self._filter_placeholder_active:
-                self._filter_placeholder_active = False
-                self.filter_entry.delete(0, tk.END)
-
-        def _on_filter_focus_out(self, _event) -> None:
-            if not self.filter_var.get().strip():
-                self._filter_placeholder_active = True
-                self.filter_entry.delete(0, tk.END)
-                self.filter_entry.insert(0, self._t("filter_placeholder"))
-
-        def _on_filter_change(self) -> None:
-            if self._filter_placeholder_active:
-                return
-            self._populate_tree()
-
-        def _on_clear_filter(self) -> None:
-            self._filter_placeholder_active = False
-            self.filter_var.set("")
-            self.filter_entry.focus_set()
+        def _on_filter_change(self, _text: str) -> None:
             self._populate_tree()
 
         def _on_clear_selection(self) -> None:
             if self.busy:
                 return
             self.selection._checked_leaves.clear()
-            self._refresh_check_glyphs()
+            self._sync_tree_check_states()
             self._update_selection_summary()
 
         def _toggle_dropdown(self) -> None:
             self.dropdown_open = not self.dropdown_open
-            if self.dropdown_open:
-                self.tree_container.pack(fill=tk.BOTH, expand=True)
-                self.toggle_btn.configure(text="▲")
-            else:
-                self.tree_container.pack_forget()
-                self.toggle_btn.configure(text="▼")
+            self.tree.setVisible(self.dropdown_open)
+            self.toggle_btn.setText("▲" if self.dropdown_open else "▼")
 
-        def _format_node_text(self, nid: str) -> str:
-            glyph = CHECK_GLYPHS[self.selection.node_state(nid)]
-            return f"{glyph}  {self.catalog.nodes[nid].name}"
+        @staticmethod
+        def _qt_check_state(state_str: str) -> Qt.CheckState:
+            if state_str == "checked":
+                return Qt.CheckState.Checked
+            if state_str == "partial":
+                return Qt.CheckState.PartiallyChecked
+            return Qt.CheckState.Unchecked
 
         def _populate_tree(self) -> None:
-            open_ids = {iid for iid in self._all_tree_items() if self.tree.item(iid, "open")}
-            self.tree.delete(*self.tree.get_children())
-            query = self._current_query()
-            visible = self.selection.filter_visible(query)
-            auto_expand = bool(_normalize_text(query))
+            open_ids = {nid for nid, it in self._tree_items.items() if it.isExpanded()}
+            self._populating_tree = True
+            self.tree.blockSignals(True)
+            try:
+                self.tree.clear()
+                self._tree_items.clear()
+                query = self.filter_edit.text()
+                visible = self.selection.filter_visible(query)
+                auto_expand = bool(_normalize_text(query))
 
-            def insert(parent_iid: str, nid: str) -> None:
-                if nid not in visible:
-                    return
-                node = self.catalog.nodes[nid]
-                should_open = auto_expand or (nid in open_ids)
-                self.tree.insert(
-                    parent_iid, tk.END, iid=nid, text=self._format_node_text(nid), open=should_open
-                )
-                for cid in node.children:
-                    insert(nid, cid)
+                def insert(parent_widget, nid: str) -> None:
+                    if nid not in visible:
+                        return
+                    node = self.catalog.nodes[nid]
+                    item = QtWidgets.QTreeWidgetItem(parent_widget, [node.name])
+                    item.setData(0, Qt.ItemDataRole.UserRole, nid)
+                    item.setFlags(
+                        item.flags()
+                        | Qt.ItemFlag.ItemIsUserCheckable
+                        | Qt.ItemFlag.ItemIsEnabled
+                        | Qt.ItemFlag.ItemIsSelectable
+                    )
+                    item.setCheckState(0, self._qt_check_state(self.selection.node_state(nid)))
+                    item.setExpanded(auto_expand or (nid in open_ids))
+                    self._tree_items[nid] = item
+                    for cid in node.children:
+                        insert(item, cid)
 
-            for rid in self.catalog.roots:
-                insert("", rid)
+                for rid in self.catalog.roots:
+                    insert(self.tree, rid)
+            finally:
+                self.tree.blockSignals(False)
+                self._populating_tree = False
 
-        def _all_tree_items(self) -> list[str]:
-            out: list[str] = []
-            stack = list(self.tree.get_children())
-            while stack:
-                iid = stack.pop()
-                out.append(iid)
-                stack.extend(self.tree.get_children(iid))
-            return out
+        def _sync_tree_check_states(self) -> None:
+            self._populating_tree = True
+            self.tree.blockSignals(True)
+            try:
+                for nid, item in self._tree_items.items():
+                    if nid in self.catalog.nodes:
+                        item.setCheckState(0, self._qt_check_state(self.selection.node_state(nid)))
+            finally:
+                self.tree.blockSignals(False)
+                self._populating_tree = False
 
-        def _refresh_check_glyphs(self) -> None:
-            for iid in self._all_tree_items():
-                if iid in self.catalog.nodes:
-                    self.tree.item(iid, text=self._format_node_text(iid))
-
-        def _on_tree_click(self, event) -> str | None:
-            elem = self.tree.identify_element(event.x, event.y)
-            iid = self.tree.identify_row(event.y)
-            if not iid:
-                return None
-            if "indicator" in elem:
-                return None
-            self.selection.toggle(iid)
-            self._refresh_check_glyphs()
+        def _on_tree_item_changed(self, item: QtWidgets.QTreeWidgetItem, col: int) -> None:
+            if self._populating_tree or col != 0:
+                return
+            nid = item.data(0, Qt.ItemDataRole.UserRole)
+            if not nid or nid not in self.catalog.nodes:
+                return
+            self.selection.toggle(nid)
+            self._sync_tree_check_states()
             self._update_selection_summary()
-            self.tree.selection_set(iid)
-            return "break"
 
-        def _on_tree_space(self, _event) -> str:
-            sel = self.tree.selection()
-            if sel:
-                self.selection.toggle(sel[0])
-                self._refresh_check_glyphs()
-                self._update_selection_summary()
-            return "break"
+        def _apply_catalog(self, cat: object) -> None:
+            prev_checked = self.selection._checked_leaves.intersection(cat.nodes.keys())
+            self.catalog = cat
+            self.selection = SelectionState(cat)
+            self.selection._checked_leaves.update(prev_checked)
+            self._populate_tree()
+            self._update_selection_summary()
 
         def _start_catalog_refresh(self) -> None:
             def worker() -> None:
                 cat = load_or_fetch_catalog(self.cache_dir, allow_network=True)
-
-                def _swap() -> None:
-                    prev_checked = self.selection._checked_leaves.intersection(cat.nodes.keys())
-                    self.catalog = cat
-                    self.selection = SelectionState(cat)
-                    self.selection._checked_leaves.update(prev_checked)
-                    self._populate_tree()
-                    self._update_selection_summary()
-
-                self.root.after(0, _swap)
+                self.bridge.catalog_ready.emit(cat)
 
             threading.Thread(target=worker, daemon=True).start()
 
         def _inspect_ref_async(self, ref_path: Path) -> None:
-            self.ref_badge_var.set(self._t("ref_inspecting"))
-            self.ref_badge_lbl.configure(foreground="#4c5d63")
-            self._set_status(self._t("ref_inspecting"))
+            self.ref_badge_lbl.setText(self._t("ref_inspecting"))
+            self.ref_badge_lbl.setObjectName("hintLabel")
+            self.ref_badge_lbl.style().unpolish(self.ref_badge_lbl)
+            self.ref_badge_lbl.style().polish(self.ref_badge_lbl)
+            self._apply_status(self._t("ref_inspecting"))
 
             def worker() -> None:
                 try:
                     info = inspect_reference_image(ref_path)
                     self.ref_info = info
                     label = info["db_info"] or info["clarion_id"] or "QY8 SD"
-                    self.root.after(0, lambda: self._update_ref_badge(info))
-                    self.root.after(0, self._update_selection_summary)
+                    self.bridge.ref_ok.emit(info)
                     self._set_status(
                         self._t("status_ready_ref", label=label, size=_fmt_bytes(info["size_bytes"]))
                     )
                 except Exception as exc:
                     self.ref_info = None
                     err_s = str(exc)
-                    self.root.after(
-                        0,
-                        lambda: (
-                            self.ref_badge_var.set(self._t("ref_invalid", err=err_s)),
-                            self.ref_badge_lbl.configure(foreground="#b00020"),
-                            self._update_selection_summary(),
-                        ),
-                    )
+                    self.bridge.ref_err.emit(err_s)
                     self._set_status(self._t("ref_invalid", err=err_s))
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def _on_ref_edit_finished(self) -> None:
+            if self.busy:
+                return
+            txt = self.ref_edit.text().strip()
+            if not txt:
+                self.ref_info = None
+                self.ref_badge_lbl.setText(self._t("ref_none"))
+                self.ref_badge_lbl.setObjectName("hintLabel")
+                self.ref_badge_lbl.style().unpolish(self.ref_badge_lbl)
+                self.ref_badge_lbl.style().polish(self.ref_badge_lbl)
+                self._update_selection_summary()
+                return
+            p = Path(txt)
+            if p.is_file() and (self.ref_info is None or self.settings.get("last_ref_img") != txt):
+                self._persist_settings()
+                self._inspect_ref_async(p)
+
         def _on_browse(self) -> None:
             initial_dir = ""
-            cur = self.ref_path_var.get().strip()
+            cur = self.ref_edit.text().strip()
             if cur and Path(cur).parent.is_dir():
                 initial_dir = str(Path(cur).parent)
-            picked = filedialog.askopenfilename(
-                title=self._t("frame_ref"),
-                initialdir=initial_dir or None,
-                filetypes=[("Disk images", "*.img *.IMG"), ("All files", "*.*")],
+            picked, _ = QtWidgets.QFileDialog.getOpenFileName(
+                self,
+                self._t("frame_ref"),
+                initial_dir,
+                "Disk images (*.img *.IMG);;All files (*.*)",
             )
             if not picked:
                 return
-            self.ref_path_var.set(picked)
+            self.ref_edit.setText(picked)
             self._persist_settings()
             self._inspect_ref_async(Path(picked))
 
@@ -3396,17 +3691,22 @@ def _run_gui() -> int:
                 return
             targets = self.selection.minimal_pbf_targets()
             if not targets:
-                messagebox.showinfo(self._t("dlg_no_map_title"), self._t("dlg_no_map_body"))
+                QtWidgets.QMessageBox.information(
+                    self, self._t("dlg_no_map_title"), self._t("dlg_no_map_body")
+                )
                 return
             self.cancel_event.clear()
-            self._set_progress(0.0)
-            self._set_busy(True)
+            self._apply_progress(0.0)
+            self._apply_busy(True)
 
             def worker() -> None:
                 try:
                     download_pbfs(
-                        targets, self.cache_dir, self._set_status,
-                        self.cancel_event, on_percent=self._set_progress,
+                        targets,
+                        self.cache_dir,
+                        self._set_status,
+                        self.cancel_event,
+                        on_percent=self._set_progress,
                     )
                     self._set_progress(100.0)
                     self._set_status(self._t("status_dl_done", cnt=len(targets)))
@@ -3415,38 +3715,56 @@ def _run_gui() -> int:
                 except Exception as exc:
                     self._set_status(self._t("status_dl_err", err=exc))
                 finally:
-                    self.root.after(0, self._update_selection_summary)
+                    self.bridge.update_summary.emit()
                     self._set_busy(False)
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def _apply_patch_done(self, path_s: str, size_s: str, elapsed_s: str) -> None:
+            self.open_out_btn.setEnabled(True)
+            ans = QtWidgets.QMessageBox.question(
+                self,
+                self._t("dlg_done_title"),
+                self._t("dlg_done_body", path=path_s, size=size_s, elapsed=elapsed_s),
+            )
+            if ans == QtWidgets.QMessageBox.StandardButton.Yes:
+                self._on_open_output()
+
         def _on_patch(self) -> None:
             if self.busy:
                 return
-            ref_str = self.ref_path_var.get().strip()
+            ref_str = self.ref_edit.text().strip()
             if not ref_str:
-                messagebox.showinfo(self._t("dlg_no_ref_title"), self._t("dlg_no_ref_body"))
+                QtWidgets.QMessageBox.information(
+                    self, self._t("dlg_no_ref_title"), self._t("dlg_no_ref_body")
+                )
                 return
             ref_img = Path(ref_str)
             targets = self.selection.minimal_pbf_targets()
             if not targets:
-                messagebox.showinfo(self._t("dlg_no_map_title"), self._t("dlg_no_map_body"))
+                QtWidgets.QMessageBox.information(
+                    self, self._t("dlg_no_map_title"), self._t("dlg_no_map_body")
+                )
                 return
 
             try:
                 cov = check_reference_coverage(ref_img, targets)
             except Exception as exc:
-                messagebox.showerror(self._t("dlg_ref_err_title"), str(exc))
+                QtWidgets.QMessageBox.critical(self, self._t("dlg_ref_err_title"), str(exc))
                 return
             if cov["missing_search"] or cov["missing_tiles"] or cov["unsupported"]:
-                messagebox.showerror(self._t("dlg_missing_data_title"), format_coverage_error(cov))
+                QtWidgets.QMessageBox.critical(
+                    self, self._t("dlg_missing_data_title"), format_coverage_error(cov)
+                )
                 return
 
             if self.ref_info and 0 < self.ref_info.get("tile_count", 0) < 30:
-                if not messagebox.askyesno(
+                ans = QtWidgets.QMessageBox.question(
+                    self,
                     self._t("dlg_compact_title"),
                     self._t("dlg_compact_body", tiles=self.ref_info["tile_count"]),
-                ):
+                )
+                if ans != QtWidgets.QMessageBox.StandardButton.Yes:
                     return
 
             subregions = [n for n in targets if n.parent_id is not None]
@@ -3454,47 +3772,60 @@ def _run_gui() -> int:
                 summary = "\n".join(f"  • {n.name} ({n.iso2 or '?'})" for n in subregions[:8])
                 if len(subregions) > 8:
                     summary += f"\n  • ... (+{len(subregions) - 8})"
-                if not messagebox.askyesno(
-                    self._t("dlg_sub_title"), self._t("dlg_sub_body", summary=summary)
-                ):
+                ans = QtWidgets.QMessageBox.question(
+                    self,
+                    self._t("dlg_sub_title"),
+                    self._t("dlg_sub_body", summary=summary),
+                )
+                if ans != QtWidgets.QMessageBox.StandardButton.Yes:
                     return
 
             missing = [
-                n for n in targets
-                if not (pbf_cache_path(self.cache_dir, n).is_file() and pbf_cache_path(self.cache_dir, n).stat().st_size > 0)
+                n
+                for n in targets
+                if not (
+                    pbf_cache_path(self.cache_dir, n).is_file()
+                    and pbf_cache_path(self.cache_dir, n).stat().st_size > 0
+                )
             ]
             if missing:
                 names = ", ".join(n.name for n in missing[:5])
                 if len(missing) > 5:
                     names += f", ... (+{len(missing) - 5})"
-                if not messagebox.askyesno(
-                    self._t("dlg_dl_title"), self._t("dlg_dl_body", cnt=len(missing), names=names)
-                ):
+                ans = QtWidgets.QMessageBox.question(
+                    self,
+                    self._t("dlg_dl_title"),
+                    self._t("dlg_dl_body", cnt=len(missing), names=names),
+                )
+                if ans != QtWidgets.QMessageBox.StandardButton.Yes:
                     return
 
             init_out_dir = self.settings.get("last_out_dir") or str(ref_img.parent)
             if not Path(init_out_dir).is_dir():
                 init_out_dir = str(ref_img.parent)
-            out_str = filedialog.asksaveasfilename(
-                title=self._t("dlg_save_title"),
-                initialdir=init_out_dir,
-                initialfile=suggest_output_filename(targets),
-                defaultextension=".img",
-                filetypes=[("Disk images", "*.img"), ("All files", "*.*")],
+            default_out = str(Path(init_out_dir) / suggest_output_filename(targets))
+            out_str, _ = QtWidgets.QFileDialog.getSaveFileName(
+                self,
+                self._t("dlg_save_title"),
+                default_out,
+                "Disk images (*.img);;All files (*.*)",
             )
             if not out_str:
                 return
             out_img = Path(out_str)
+            if out_img.suffix.lower() != ".img":
+                out_img = out_img.with_suffix(".img")
             try:
                 validate_output_path(ref_img, out_img)
             except ValueError as exc:
-                messagebox.showerror(self._t("dlg_bad_out_title"), str(exc))
+                QtWidgets.QMessageBox.critical(self, self._t("dlg_bad_out_title"), str(exc))
                 return
 
             try:
                 space_ok, out_free, tmp_free = check_free_space(out_img.parent)
                 if not space_ok:
-                    if not messagebox.askyesno(
+                    ans = QtWidgets.QMessageBox.question(
+                        self,
                         self._t("dlg_space_title"),
                         self._t(
                             "dlg_space_body",
@@ -3502,7 +3833,8 @@ def _run_gui() -> int:
                             out_free=_fmt_bytes(out_free),
                             tmp_free=_fmt_bytes(tmp_free),
                         ),
-                    ):
+                    )
+                    if ans != QtWidgets.QMessageBox.StandardButton.Yes:
                         return
             except OSError:
                 pass
@@ -3511,47 +3843,45 @@ def _run_gui() -> int:
             self._persist_settings()
             extras = self._current_extras()
             self.cancel_event.clear()
-            self._set_progress(0.0)
-            self._set_busy(True)
+            self._apply_progress(0.0)
+            self._apply_busy(True)
 
             def worker() -> None:
                 started = time.monotonic()
                 try:
                     pbf_paths = download_pbfs(
-                        targets, self.cache_dir, self._set_status,
-                        self.cancel_event, on_percent=self._set_progress,
+                        targets,
+                        self.cache_dir,
+                        self._set_status,
+                        self.cancel_event,
+                        on_percent=self._set_progress,
                     )
                     self._set_progress(0.0)
                     pack_res = run_patch_pipeline(
-                        ref_img, out_img, targets, pbf_paths,
-                        self._set_status, self.cancel_event, self.proc_holder,
-                        extras=extras, on_percent=self._set_progress, cache_dir=self.cache_dir,
+                        ref_img,
+                        out_img,
+                        targets,
+                        pbf_paths,
+                        self._set_status,
+                        self.cancel_event,
+                        self.proc_holder,
+                        extras=extras,
+                        on_percent=self._set_progress,
+                        cache_dir=self.cache_dir,
                     )
                     self._set_progress(100.0)
                     self.last_output_path = out_img
                     elapsed_s = _fmt_elapsed(time.monotonic() - started)
-
-                    def _notify_done() -> None:
-                        self.open_out_btn.configure(state=tk.NORMAL)
-                        if messagebox.askyesno(
-                            self._t("dlg_done_title"),
-                            self._t(
-                                "dlg_done_body",
-                                path=out_img,
-                                size=_fmt_bytes(pack_res["output_bytes"]),
-                                elapsed=elapsed_s,
-                            ),
-                        ):
-                            self._on_open_output()
-
-                    self.root.after(0, _notify_done)
+                    self.bridge.patch_done.emit(
+                        str(out_img), _fmt_bytes(pack_res["output_bytes"]), elapsed_s
+                    )
                 except CancelledError:
                     self._set_status(self._t("status_patch_cancel"))
                 except Exception as exc:
                     self._set_status(self._t("status_patch_err", err=exc))
                 finally:
-                    self._refresh_cache_label()
-                    self.root.after(0, self._update_selection_summary)
+                    self.bridge.refresh_cache.emit()
+                    self.bridge.update_summary.emit()
                     self._set_busy(False)
 
             threading.Thread(target=worker, daemon=True).start()
@@ -3564,11 +3894,11 @@ def _run_gui() -> int:
                         self.proc_holder[0].terminate()
                     except Exception:
                         pass
-                self._set_status(self._t("status_cancelling"))
+                self._apply_status(self._t("status_cancelling"))
             else:
-                self._on_close()
+                self.close()
 
-        def _on_close(self) -> None:
+        def closeEvent(self, event: QtGui.QCloseEvent) -> None:
             self._persist_settings()
             self.cancel_event.set()
             if self.proc_holder:
@@ -3576,12 +3906,11 @@ def _run_gui() -> int:
                     self.proc_holder[0].terminate()
                 except Exception:
                     pass
-            self.root.destroy()
+            super().closeEvent(event)
 
-    root = tk.Tk()
-    MapBuilderApp(root)
-    root.mainloop()
-    return 0
+    win = MapBuilderWindow()
+    win.show()
+    return app.exec()
 
 
 # ---------------------------------------------------------------------------
