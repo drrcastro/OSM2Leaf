@@ -81,6 +81,8 @@ enum Cmd {
         pbf: Option<PathBuf>,
         #[arg(long)]
         frway_json: Option<PathBuf>,
+        #[arg(long)]
+        boundary: Option<PathBuf>,
         #[arg(long, default_value = "^(A|IC|IP|E)[0-9]+(-[0-9]+)?$")]
         refs: String,
         #[arg(long, num_args = 0..)]
@@ -347,6 +349,7 @@ fn main() -> Result<()> {
                 &fs::read(&stock_coord)?,
                 &ladders,
                 &stations,
+                bnd.as_ref(),
                 bb,
                 country_num,
                 &out_dir,
@@ -400,6 +403,7 @@ fn main() -> Result<()> {
             out_dir,
             pbf,
             frway_json,
+            boundary,
             refs,
             tiles: tile_paths,
             shapes,
@@ -407,6 +411,7 @@ fn main() -> Result<()> {
             bbox,
         }) => {
             let bb = parse_bbox(&bbox)?;
+            let bnd = load_boundary(boundary.as_ref())?;
             let ramps = match (pbf, frway_json) {
                 (Some(p), _) => pbf::extract_frway_from_pbf(&p, &refs)?,
                 (None, Some(j)) => serde_json::from_slice(&fs::read(j)?)?,
@@ -420,6 +425,7 @@ fn main() -> Result<()> {
                 &ramps,
                 &tile_paths,
                 &shapes,
+                bnd.as_ref(),
                 bb,
                 country_num,
                 &out_dir,
@@ -559,6 +565,7 @@ fn main() -> Result<()> {
                     &fs::read(stock_dir.join("coord_stock.DAT"))?,
                     &ladders,
                     &stations,
+                    bnd.as_ref(),
                     bb,
                     country_num,
                     &out_dir,
@@ -595,6 +602,7 @@ fn main() -> Result<()> {
                         &ramps,
                         tile_recs.as_ref().unwrap(),
                         &shapes,
+                        bnd.as_ref(),
                         bb,
                         country_num,
                         &out_dir,

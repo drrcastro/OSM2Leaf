@@ -583,6 +583,17 @@ impl SpatialLadder {
             .map(|e| e.levels.clone())
             .unwrap_or_else(|| vec![26, 10, 6, 35])
     }
+
+    #[cfg(test)]
+    pub fn from_pts(pts: Vec<(f64, f64, Vec<u16>)>) -> Self {
+        let entries = pts
+            .into_iter()
+            .map(|(lat, lon, levels)| LadderEntry { lat, lon, levels })
+            .collect();
+        Self {
+            tree: RTree::bulk_load(entries),
+        }
+    }
 }
 
 pub fn parse_bbox(s: &str) -> Result<(f64, f64, f64, f64)> {

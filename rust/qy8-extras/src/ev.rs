@@ -626,11 +626,21 @@ pub fn build_ev_from_stations(
     stock_coord_raw: &[u8],
     ladders: &SpatialLadder,
     stations: &[EvStationInput],
+    boundary: Option<&crate::clarion::Boundary>,
     bbox: (f64, f64, f64, f64),
     country_num: u16,
     out_dir: &Path,
 ) -> Result<(usize, usize, usize, usize)> {
     let (lon0, lat0, lon1, lat1) = bbox;
+    let inside = |lo: f64, la: f64| -> bool {
+        if !(lat0 <= la && la <= lat1 && lon0 <= lo && lo <= lon1) {
+            return false;
+        }
+        match boundary {
+            Some(b) => b.contains(lo, la),
+            None => true,
+        }
+    };
     let stock_ev = read_ev_qy8(stock_ev_raw)?;
     let old_facs: Vec<EvFacility> = stock_ev
         .facs
@@ -647,11 +657,11 @@ pub fn build_ev_from_stations(
     let mut inf_recs = Vec::new();
     let mut nb_items = Vec::new();
 
-    // Keep stock stations outside mainland bbox (Madeira / Azores)
+    // Keep stock stations outside the updated area (polygon boundary when available, else bbox)
     let mut kept_outside = 0usize;
     for f in &old_facs {
         let (la, lo) = parcel_latlon(f.lat_w, f.lon_w, f.xw, f.y);
-        if !(lat0 <= la && la <= lat1 && lon0 <= lo && lo <= lon1) {
+        if !inside(lo, la) {
             let new_idx = fac_recs.len() as u32;
             let inf = &old_infs[f.info_idx as usize];
             let inf_idx = inf_recs.len() as u32;
@@ -870,5 +880,63 @@ mod tests {
             ),
             (lw, lo_w, lw, lo_w)
         );
+    }
+
+    #[test]
+    fn test_ev_boundary_preserves_outside_polygon_inside_bbox() {
+        // Two stock stations inside bbox (-10,38,-6,43); polygon only covers the west half (-10,-8)
+        let (lw1, lo1, x1, y1) = parcel_point(39.0, -9.0); // inside polygon
+        let (lw2, lo2, x2, y2) = parcel_point(39.0, -7.0); // inside bbox, outside polygon
+        let mk_fac = |lw, lo, x, y, info_idx, nm: &[u8]| {
+            encode_ev_facility(&EvFacility {
+                flags: 0x0C, lat_w: lw, lon_w: lo, xw: 0x0800 | x, y,
+                info_idx, levels: vec![26, 10, 6, 35], detail: 0x0215,
+                name: nm.to_vec(), address: Vec::new(), arrival: 0, parking: 0,
+            }).unwrap()
+        };
+        let f1 = mk_fac(lw1, lo1, x1, y1, 0, b"INSIDE");
+        let f2 = mk_fac(lw2, lo2, x2, y2, 1, b"OUTSIDE");
+        let inf = encode_ev_info(&EvInfo {
+            phone: Vec::new(), extended: b"1 3;".to_vec(), installed: b"ST".to_vec(),
+            limitation: Vec::new(), capacity: vec![0, 0], plug: encode_ev_plug(1, 0), image: vec![0, 0],
+        });
+        let mk_leaf = |idx, lw, lo, x, y, nm: &[u8]| EvLeaf {
+            fac_idx: idx, lat_w: lw, lon_w: lo, xw: 0x0800 | x, y,
+            detail: 0x0215, w9: 0x017F, w10: 0x20, w11: 0xC000, w12: 0x20, name: nm.to_vec(),
+        };
+        let pfx = vec![0u8; 0x1000];
+        let df = vec![0u8; 0x300];
+        let mut nb_hdr = vec![0u8; 0x100];
+        nb_hdr[0..2].copy_from_slice(&[0xFF, 0xFF]);
+        let ev_bin = assemble_ev_qy8(
+            &pfx, &df, &nb_hdr, &[f1, f2], &[inf.clone(), inf],
+            &[mk_leaf(0, lw1, lo1, x1, y1, b"INSIDE"), mk_leaf(1, lw2, lo2, x2, y2, b"OUTSIDE")],
+        ).unwrap();
+        let mut co = vec![0u8; 0x1300];
+        put_u16be(&mut co, 0x1004, 1);
+        let mask: u128 = 1u128 << (79 - 26);
+        co[0x100A..0x1014].copy_from_slice(&mask.to_be_bytes()[6..16]);
+        // WKB Polygon: (-10,38)->(-8,38)->(-8,43)->(-10,43)->(-10,38)
+        let mut wkb = Vec::new();
+        wkb.push(1u8); // LE
+        wkb.extend_from_slice(&3u32.to_le_bytes()); // Polygon
+        wkb.extend_from_slice(&1u32.to_le_bytes()); // 1 ring
+        let pts = [(-10.0f64, 38.0f64), (-8.0, 38.0), (-8.0, 43.0), (-10.0, 43.0), (-10.0, 38.0)];
+        wkb.extend_from_slice(&(pts.len() as u32).to_le_bytes());
+        for (px, py) in pts {
+            wkb.extend_from_slice(&px.to_le_bytes());
+            wkb.extend_from_slice(&py.to_le_bytes());
+        }
+        let tmp = std::env::temp_dir().join(format!("qy8_ev_bnd_{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        let wkb_path = tmp.join("poly.wkb");
+        fs::write(&wkb_path, &wkb).unwrap();
+        let bnd = crate::clarion::Boundary::from_wkb_file(&wkb_path).unwrap();
+        let ladders = crate::clarion::SpatialLadder::from_pts(vec![(39.0, -9.0, vec![26, 10, 6, 35])]);
+        let (kept, added, total, _) = build_ev_from_stations(
+            &ev_bin, &co, &ladders, &[], Some(&bnd), (-10.0, 38.0, -6.0, 43.0), 27, &tmp,
+        ).unwrap();
+        let _ = fs::remove_dir_all(&tmp);
+        assert_eq!((kept, added, total), (1, 0, 1));
     }
 }

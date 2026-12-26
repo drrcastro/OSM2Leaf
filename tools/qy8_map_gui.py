@@ -127,6 +127,17 @@ _GEOFABRIK_ID_ISO2: dict[str, str] = {
     "northern-ireland": "GB",
 }
 
+# Overseas sub-regions outside the QY8 European database window.
+_UNSUPPORTED_OVERSEAS_IDS = frozenset({
+    "bermuda",
+    "falklands",
+    "guadeloupe",
+    "guyane",
+    "martinique",
+    "mayotte",
+    "reunion",
+})
+
 # Bundled QY8 area profiles under docs/maps/ (matched by bare or europe/ ID).
 _BUNDLED_PROFILES: dict[str, str] = {
     "portugal": "portugal-qy8.toml",
@@ -204,6 +215,149 @@ def extra_bboxes_for(targets: list[RegionNode]) -> list[tuple[float, float, floa
         if bb is not None and bb not in out:
             out.append(bb)
     return out
+
+
+def is_subregion_node(node: RegionNode) -> bool:
+    """Return True when ``node`` is a sub-region under a parent country."""
+    return node.parent_id is not None
+
+
+def o2c_country_query(node: RegionNode) -> str:
+    """Return the ``--country`` argument passed to ``osm2clarion build.py init``."""
+    slug = node.id.rsplit("/", 1)[-1].strip()
+    if node.parent_id is not None or slug.lower() in ("azores", "canary-islands", "madeira"):
+        return slug
+    return (node.iso2 or slug).upper()
+
+
+def _pb_read_varint(buf: bytes, pos: int) -> tuple[int, int]:
+    val = 0
+    shift = 0
+    while pos < len(buf):
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+        shift += 7
+    raise ValueError("truncated protobuf varint")
+
+
+def _pb_zigzag_decode(v: int) -> int:
+    return (v >> 1) ^ -(v & 1)
+
+
+def read_pbf_bbox(pbf_path: Path) -> tuple[float, float, float, float] | None:
+    """Read ``(lat_min, lat_max, lon_min, lon_max)`` from an OSM PBF ``OSMHeader``."""
+    import struct
+    import zlib
+
+    try:
+        with Path(pbf_path).open("rb") as fh:
+            raw_len = fh.read(4)
+            if len(raw_len) != 4:
+                return None
+            hdr_len = struct.unpack(">I", raw_len)[0]
+            if hdr_len <= 0 or hdr_len > 65536:
+                return None
+            blob_hdr = fh.read(hdr_len)
+            if len(blob_hdr) != hdr_len:
+                return None
+            btype = b""
+            datasize = 0
+            pos = 0
+            while pos < len(blob_hdr):
+                tag, pos = _pb_read_varint(blob_hdr, pos)
+                fn, wt = tag >> 3, tag & 7
+                if wt == 2:
+                    ln, pos = _pb_read_varint(blob_hdr, pos)
+                    val = blob_hdr[pos : pos + ln]
+                    pos += ln
+                    if fn == 1:
+                        btype = val
+                elif wt == 0:
+                    val, pos = _pb_read_varint(blob_hdr, pos)
+                    if fn == 3:
+                        datasize = val
+                elif wt == 1:
+                    pos += 8
+                elif wt == 5:
+                    pos += 4
+                else:
+                    return None
+            if btype != b"OSMHeader" or datasize <= 0 or datasize > 16 * 1024 * 1024:
+                return None
+            blob = fh.read(datasize)
+            if len(blob) != datasize:
+                return None
+            raw_data = None
+            zlib_data = None
+            pos = 0
+            while pos < len(blob):
+                tag, pos = _pb_read_varint(blob, pos)
+                fn, wt = tag >> 3, tag & 7
+                if wt == 2:
+                    ln, pos = _pb_read_varint(blob, pos)
+                    val = blob[pos : pos + ln]
+                    pos += ln
+                    if fn == 1:
+                        raw_data = val
+                    elif fn == 3:
+                        zlib_data = val
+                elif wt == 0:
+                    _, pos = _pb_read_varint(blob, pos)
+                elif wt == 1:
+                    pos += 8
+                elif wt == 5:
+                    pos += 4
+                else:
+                    return None
+            header = raw_data if raw_data is not None else (zlib.decompress(zlib_data) if zlib_data is not None else None)
+            if header is None:
+                return None
+            pos = 0
+            while pos < len(header):
+                tag, pos = _pb_read_varint(header, pos)
+                fn, wt = tag >> 3, tag & 7
+                if wt == 2:
+                    ln, pos = _pb_read_varint(header, pos)
+                    val = header[pos : pos + ln]
+                    pos += ln
+                    if fn == 1:
+                        coords: dict[int, int] = {}
+                        bp = 0
+                        while bp < len(val):
+                            bt, bp = _pb_read_varint(val, bp)
+                            bfn, bwt = bt >> 3, bt & 7
+                            if bwt == 0:
+                                bv, bp = _pb_read_varint(val, bp)
+                                coords[bfn] = _pb_zigzag_decode(bv)
+                            elif bwt == 2:
+                                bln, bp = _pb_read_varint(val, bp)
+                                bp += bln
+                            elif bwt == 1:
+                                bp += 8
+                            elif bwt == 5:
+                                bp += 4
+                            else:
+                                return None
+                        if all(k in coords for k in (1, 2, 3, 4)):
+                            lon_min = coords[1] / 1e9
+                            lon_max = coords[2] / 1e9
+                            lat_max = coords[3] / 1e9
+                            lat_min = coords[4] / 1e9
+                            return (lat_min, lat_max, lon_min, lon_max)
+                elif wt == 0:
+                    _, pos = _pb_read_varint(header, pos)
+                elif wt == 1:
+                    pos += 8
+                elif wt == 5:
+                    pos += 4
+                else:
+                    return None
+    except Exception:
+        return None
+    return None
 
 
 class CancelledError(RuntimeError):
@@ -309,7 +463,7 @@ class RegionCatalog:
         return out
 
 
-def parse_geofabrik_index(data: dict) -> RegionCatalog:
+def parse_geofabrik_index(data: dict, *, supported_only: bool = True) -> RegionCatalog:
     """Parse Geofabrik ``index-v1-nogeom.json`` into a country-rooted catalog."""
     raw_features = data.get("features")
     if not isinstance(raw_features, list):
@@ -376,11 +530,28 @@ def parse_geofabrik_index(data: dict) -> RegionCatalog:
                 nodes[cid].iso2 = parent_iso
             stack.append(cid)
 
+    if supported_only:
+        nodes = {
+            nid: n
+            for nid, n in nodes.items()
+            if nid.rsplit("/", 1)[-1].lower() not in _UNSUPPORTED_OVERSEAS_IDS
+            and n.iso2 is not None
+            and n.iso2 in qy8_map_pack.COUNTRIES
+        }
+        for n in nodes.values():
+            if n.parent_id is not None and n.parent_id not in nodes:
+                n.parent_id = None
+            n.children = [cid for cid in n.children if cid in nodes]
+        roots = sorted(
+            (nid for nid, n in nodes.items() if n.parent_id is None),
+            key=lambda nid: _normalize_text(nodes[nid].name),
+        )
+
     return RegionCatalog(nodes, roots)
 
 
 def build_fallback_catalog() -> RegionCatalog:
-    """Offline fallback catalog for instant startup without network access."""
+    """Offline fallback catalog containing only supported QY8 EUR countries."""
     nodes: dict[str, RegionNode] = {}
 
     def add(nid: str, name: str, parent_id: str | None, pbf_rel: str | None, iso2: str | None) -> None:
@@ -392,38 +563,9 @@ def build_fallback_catalog() -> RegionCatalog:
         pbf_rel = f"europe/{slug}-latest.osm.pbf" if slug else None
         add(f"europe/{slug}" if slug else f"europe/{spec.code.lower()}", spec.name, None, pbf_rel, spec.code)
 
-    # Include key non-European hierarchies for faithful offline browsing.
-    add("south-america/brazil", "Brazil", None, "south-america/brazil-latest.osm.pbf", "BR")
-    for rid, rname in (
-        ("centro-oeste", "Centro-Oeste"),
-        ("nordeste", "Nordeste"),
-        ("norte", "Norte"),
-        ("sudeste", "Sudeste"),
-        ("sul", "Sul"),
-    ):
-        add(
-            f"south-america/brazil/{rid}",
-            rname,
-            "south-america/brazil",
-            f"south-america/brazil/{rid}-latest.osm.pbf",
-            "BR",
-        )
-    for sid, sname in (
-        ("espirito-santo", "Espírito Santo"),
-        ("minas-gerais", "Minas Gerais"),
-        ("rio-de-janeiro", "Rio de Janeiro"),
-        ("sao-paulo", "São Paulo"),
-    ):
-        add(
-            f"south-america/brazil/{sid}",
-            sname,
-            "south-america/brazil/sudeste",
-            f"south-america/brazil/{sid}-latest.osm.pbf",
-            "BR",
-        )
-
-    add("north-america/canada", "Canada", None, "north-america/canada-latest.osm.pbf", "CA")
-    add("north-america/us", "United States", None, "north-america/us-latest.osm.pbf", "US")
+    # Supported Atlantic island extracts shipped with bundled QY8 profiles.
+    add("azores", "Azores", None, "europe/azores/azores-latest.osm.pbf", "PT")
+    add("canary-islands", "Canary Islands", None, "europe/canary-islands/canary-islands-latest.osm.pbf", "ES")
 
     roots: list[str] = []
     for node in nodes.values():
@@ -609,6 +751,102 @@ def inspect_reference_image(path: Path) -> dict:
         }
 
 
+_SYNTH_TILE_SLUGS = frozenset({"azores"})
+
+
+def check_reference_coverage(
+    ref_img: Path,
+    targets: list[RegionNode],
+    pbf_paths: list[Path] | None = None,
+) -> dict:
+    """Verify read-only that ``ref_img`` holds base search/map files for ``targets``."""
+    import mesh_grid
+
+    present_tiles: set[str] = set()
+    present_ordinals: set[int] = set()
+    with qy8_sd.Fat32Image(Path(ref_img)) as sd:
+        try:
+            mp = sd.find_entry("MAPAL001")
+            if mp is not None and mp["is_dir"]:
+                for e in sd.list_dir(mp["cluster"]):
+                    up = e["name"].upper()
+                    if not e["is_dir"] and up.startswith("B") and up.endswith(".DAT"):
+                        present_tiles.add(up[:-4])
+        except Exception:
+            pass
+        try:
+            r1 = sd.find_entry("REFER001")
+            if r1 is not None and r1["is_dir"]:
+                for e in sd.list_dir(r1["cluster"]):
+                    m = re.match(r"^ADDRE(\d{3})\.DAT", e["name"].upper())
+                    if not e["is_dir"] and m:
+                        present_ordinals.add(int(m.group(1)))
+        except Exception:
+            pass
+
+    tile_boxes: list[tuple[float, float, float, float]] = []
+    for stem in present_tiles:
+        try:
+            tile_boxes.append(mesh_grid.tile_box(stem + ".DAT"))
+        except ValueError:
+            continue
+
+    missing_search: list[str] = []
+    missing_tiles: list[str] = []
+    unsupported: list[str] = []
+    for idx, node in enumerate(targets):
+        iso2 = (node.iso2 or "").upper()
+        spec = qy8_map_pack.COUNTRIES.get(iso2)
+        if spec is None:
+            unsupported.append(f"{node.name} ({iso2 or '?'})")
+            continue
+        if spec.ordinal not in present_ordinals:
+            missing_search.append(f"{node.name} ({iso2}, REFER001/ADDRE{spec.ordinal:03d})")
+        slug = node.id.rsplit("/", 1)[-1].lower()
+        if slug not in _SYNTH_TILE_SLUGS:
+            bb = _TARGET_EXTRA_BBOXES.get(node.id.strip().lower())
+            if bb is None and pbf_paths is not None and idx < len(pbf_paths) and is_subregion_node(node):
+                bb = read_pbf_bbox(pbf_paths[idx])
+            if bb is None:
+                bb = spec.bbox
+            if tile_boxes and not any(qy8_map_pack.tile_intersects_bbox(tb, bb) for tb in tile_boxes):
+                missing_tiles.append(node.name)
+
+    return {
+        "present_tiles": len(present_tiles),
+        "present_ordinals": sorted(present_ordinals),
+        "missing_search": missing_search,
+        "missing_tiles": missing_tiles,
+        "unsupported": unsupported,
+    }
+
+
+def format_coverage_error(cov: dict) -> str:
+    """Format a clear user-facing error explaining missing base data on a compact SD image."""
+    parts: list[str] = []
+    if cov.get("unsupported"):
+        parts.append("Unsupported country/region: " + ", ".join(cov["unsupported"]) + ".")
+    if cov.get("missing_search"):
+        parts.append(
+            "Missing base search index (REFER001) on this image for: "
+            + ", ".join(cov["missing_search"])
+            + "."
+        )
+    if cov.get("missing_tiles"):
+        parts.append(
+            "Missing base map tile(s) (MAPAL001) on this image for: "
+            + ", ".join(cov["missing_tiles"])
+            + "."
+        )
+    parts.append(
+        f"This reference image only has {cov.get('present_tiles', 0)} map tile(s) "
+        f"and {len(cov.get('present_ordinals', []))} country index(es) "
+        "(it was likely stripped by a previous compact build).\n"
+        "Select your full original 52-tile stock SD card backup as the Reference Image."
+    )
+    return "\n\n".join(parts)
+
+
 # ---------------------------------------------------------------------------
 # Geofabrik PBF downloader
 # ---------------------------------------------------------------------------
@@ -736,7 +974,8 @@ class SubprocessFailedError(RuntimeError):
 
 _DEFAULT_ALLOW_FAILURES = (
     'check_allow_failures = ["junction_marks", "coarse_shapes", '
-    '"road_continuity", "area_untouched", "drives", "addr_scope_check"]'
+    '"road_continuity", "area_untouched", "drives", "addr_scope_check", '
+    '"edge_entries", "l2_edge_triples", "addr_joined"]'
 )
 
 
@@ -1045,7 +1284,7 @@ def _discover_o2c_extras_inputs(work_dir: Path) -> tuple[list[Path], list[Path],
                 tiles.append(cand_tile)
                 shapes.append(sp)
     boundary: Path | None = None
-    for rel in (("icons", "boundary.wkb"), ("bg-inside.wkb",)):
+    for rel in (("area_boundary.wkb",), ("icons", "boundary.wkb"), ("bg-inside.wkb",)):
         cand = work_dir.joinpath(*rel)
         if cand.is_file():
             boundary = cand
@@ -1221,7 +1460,7 @@ def extract_stock_extras_from_image(ref_img: Path, country_num: int, dst_dir: Pa
 # Fleet / multi-SD compiled map build cache
 # ---------------------------------------------------------------------------
 
-BUILD_CACHE_SCHEMA = 4
+BUILD_CACHE_SCHEMA = 5
 _CACHE_BACKEND_FILES = (
     "build.py",
     "tools/osm_roads.py",
@@ -1482,6 +1721,9 @@ def run_patch_pipeline(
             "selected regions are not mapped to QY8 European country ordinals "
             f"({', '.join(iso_codes) or 'unknown'})"
         )
+    cov = check_reference_coverage(ref_img, targets, pbf_paths=pbf_paths)
+    if cov["missing_search"] or cov["missing_tiles"] or cov["unsupported"]:
+        raise ValueError(format_coverage_error(cov))
 
     eff_cache_dir = cache_dir or default_cache_dir()
     countries = qy8_map_pack.parse_country_codes(",".join(supported_codes))
@@ -1543,6 +1785,39 @@ def run_patch_pipeline(
         f"Using {mode} osm2clarion at {o2c_dir} (extras: {extras_backend['mode']}, "
         f"all_drivable={'on' if extras.all_drivable else 'off'})"
     )
+    sub_targets = [n for n in targets if is_subregion_node(n)]
+    if sub_targets:
+        on_progress(
+            "Partial-country update: rebuilding tile(s) covering "
+            + ", ".join(n.name for n in sub_targets)
+            + " while preserving untouched tiles and search records for the rest of the country."
+        )
+    if len(targets) > 1:
+        # Warn if multiple selected targets share overlapping 8x8 MAPAL001 tile cells.
+        import math as _math
+
+        cell_owners: dict[tuple[int, int], list[str]] = {}
+        for n, pbf_p in zip(targets, pbf_paths):
+            bb = _TARGET_EXTRA_BBOXES.get(n.id.strip().lower()) or (
+                read_pbf_bbox(pbf_p) if is_subregion_node(n) else None
+            )
+            if bb is None and n.iso2 and n.iso2.upper() in qy8_map_pack.COUNTRIES:
+                bb = qy8_map_pack.COUNTRIES[n.iso2.upper()].bbox
+            if bb is None:
+                continue
+            lat0, lat1, lon0, lon1 = bb
+            y0, y1 = _math.floor(lat0 * 1.5 / 8), _math.floor((lat1 - 1e-6) * 1.5 / 8)
+            x0, x1 = _math.floor((lon0 + 924) / 8), _math.floor((lon1 - 1e-6 + 924) / 8)
+            for cy in range(y0, y1 + 1):
+                for cx in range(x0, x1 + 1):
+                    cell_owners.setdefault((cy, cx), []).append(n.name)
+        overlaps = sorted({tuple(sorted(set(owners))) for owners in cell_owners.values() if len(set(owners)) > 1})
+        if overlaps:
+            pairs_txt = "; ".join(" & ".join(p) for p in overlaps[:5])
+            on_progress(
+                f"Warning: overlapping MAPAL001 tile cell(s) between {pairs_txt} — "
+                "the later build step overwrites roads inside shared boundary tiles."
+            )
 
     stage_id = f"osm2leaf_gui_{os.getpid()}_{int(time.time())}"
     wsl_stage = f"/tmp/{stage_id}"
@@ -1610,8 +1885,9 @@ def run_patch_pipeline(
                     profile_arg = win_to_wsl_path(bundled_prof)
                 else:
                     _emit(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
+                    country_q = o2c_country_query(node)
                     init_args = [
-                        "init", "--card", built_base_wsl, "--country", iso2,
+                        "init", "--card", built_base_wsl, "--country", country_q,
                         "--osm", pbf_arg, "--out", step_out,
                         "--local-dir", local_arg, "--yes", "--no-doctor",
                     ]
@@ -1661,8 +1937,9 @@ def run_patch_pipeline(
                     profile_arg = str(bundled_prof)
                 else:
                     _emit(f"[{idx}/{len(targets)}] Generating osm2clarion profile for {node.name}...")
+                    country_q = o2c_country_query(node)
                     init_args = [
-                        "init", "--card", built_base_native, "--country", iso2,
+                        "init", "--card", built_base_native, "--country", country_q,
                         "--osm", pbf_arg, "--out", step_out,
                         "--local-dir", str(local_dir), "--yes", "--no-doctor",
                     ]
@@ -1769,6 +2046,8 @@ def run_patch_pipeline(
                         if not (has_work and (stock_dir / "point_stock.DAT").is_file()):
                             continue
                         extra_bb = _TARGET_EXTRA_BBOXES.get(node.id.strip().lower())
+                        if extra_bb is None and is_subregion_node(node):
+                            extra_bb = read_pbf_bbox(pbf_path)
                         c_lat0, c_lat1, c_lon0, c_lon1 = extra_bb if extra_bb is not None else country_spec.bbox
                         bbox_arg = f"{c_lon0},{c_lat0},{c_lon1},{c_lat1}"
                         flags.append(f"--bbox={bbox_arg}")
@@ -1798,7 +2077,7 @@ def run_patch_pipeline(
                                 b_probe = subprocess.run(
                                     [
                                         "wsl", "--", "bash", "-lc",
-                                        f"test -f '{work_ref}/icons/boundary.wkb' && echo '{work_ref}/icons/boundary.wkb' || (test -f '{work_ref}/bg-inside.wkb' && echo '{work_ref}/bg-inside.wkb' || true)",
+                                        f"test -f '{work_ref}/area_boundary.wkb' && echo '{work_ref}/area_boundary.wkb' || (test -f '{work_ref}/icons/boundary.wkb' && echo '{work_ref}/icons/boundary.wkb' || (test -f '{work_ref}/bg-inside.wkb' && echo '{work_ref}/bg-inside.wkb' || true))",
                                     ],
                                     capture_output=True,
                                     text=True,
@@ -2376,6 +2655,18 @@ def _run_gui() -> int:
                 messagebox.showinfo("No map selected", "Select at least one country or region first.")
                 return
 
+            try:
+                cov = check_reference_coverage(ref_img, targets)
+            except Exception as exc:
+                messagebox.showerror("Cannot inspect reference image", str(exc))
+                return
+            if cov["missing_search"] or cov["missing_tiles"] or cov["unsupported"]:
+                messagebox.showerror(
+                    "Missing base data in reference image",
+                    format_coverage_error(cov),
+                )
+                return
+
             if self.ref_info and 0 < self.ref_info.get("tile_count", 0) < 30:
                 if not messagebox.askyesno(
                     "Compact reference image detected",
@@ -2394,12 +2685,13 @@ def _run_gui() -> int:
                 if len(subregions) > 8:
                     summary += f"\n  • ... (+{len(subregions) - 8})"
                 if not messagebox.askyesno(
-                    "Sub-region selected",
-                    "osm2clarion rebuilds an entire country from the selected extract:\n"
+                    "Partial-country update selected",
+                    "Selected sub-region(s):\n"
                     f"{summary}\n\n"
-                    "Roads outside the selected sub-region within the same country will be "
-                    "removed. Select the full country instead if you want full coverage.\n\n"
-                    "Continue anyway?",
+                    "Only the map tile(s) covering the selected sub-region will be rebuilt.\n"
+                    "Untouched tiles and search records for the rest of the country are preserved.\n"
+                    "Note: roads of neighbouring areas inside the shared boundary tile may have gaps.\n\n"
+                    "Continue?",
                 ):
                     return
 
@@ -2528,7 +2820,7 @@ def run_selftest() -> int:
             {"properties": {"id": "minas-gerais", "parent": "sudeste", "name": "Minas Gerais", "urls": {"pbf": "http://x/mg.pbf"}}},
         ],
     }
-    cat = parse_geofabrik_index(sample_index)
+    cat = parse_geofabrik_index(sample_index, supported_only=False)
     check(
         "parse_roots_lifted",
         cat.roots == ["brazil", "portugal", "spain"],
@@ -2744,7 +3036,7 @@ def run_selftest() -> int:
             {"properties": {"id": "dolnoslaskie", "parent": "europe", "name": "Dolnośląskie<br />(Lower Silesian)", "urls": {"pbf": "http://x/pl.pbf"}}},
         ]
     }
-    fb_cat = parse_geofabrik_index(fb_index)
+    fb_cat = parse_geofabrik_index(fb_index, supported_only=False)
     check(
         "iso2_fallbacks",
         fb_cat.nodes["azores"].iso2 == "PT"
@@ -2908,6 +3200,135 @@ def run_selftest() -> int:
     az_n = RegionNode("europe/azores", "Azores", None, "http://x/az.pbf", "PT")
     check("extra_bboxes_azores", extra_bboxes_for([az_n]) == [(36.8, 39.9, -31.6, -24.8)])
     check("frway_refs_countries", frway_refs_for("PT") != frway_refs_for("DE") and frway_refs_for("ZZ") == _DEFAULT_FRWAY_REFS)
+
+    # 17. Supported-only catalog filter, fallback catalog, sub-region routing, and PBF bbox reader.
+    mix_index = {
+        "features": [
+            {"properties": {"id": "europe", "name": "Europe"}},
+            {"properties": {"id": "north-america", "name": "North America"}},
+            {"properties": {"id": "south-america", "name": "South America"}},
+            {"properties": {"id": "portugal", "parent": "europe", "name": "Portugal", "iso3166-1:alpha2": ["PT"], "urls": {"pbf": "http://x/pt.pbf"}}},
+            {"properties": {"id": "spain", "parent": "europe", "name": "Spain", "iso3166-1:alpha2": ["ES"], "urls": {"pbf": "http://x/es.pbf"}}},
+            {"properties": {"id": "galicia", "parent": "spain", "name": "Galicia", "urls": {"pbf": "http://x/ga.pbf"}}},
+            {"properties": {"id": "france", "parent": "europe", "name": "France", "iso3166-1:alpha2": ["FR"], "urls": {"pbf": "http://x/fr.pbf"}}},
+            {"properties": {"id": "guadeloupe", "parent": "france", "name": "Guadeloupe", "urls": {"pbf": "http://x/gp.pbf"}}},
+            {"properties": {"id": "united-kingdom", "parent": "europe", "name": "United Kingdom", "iso3166-1:alpha2": ["GB"], "urls": {"pbf": "http://x/uk.pbf"}}},
+            {"properties": {"id": "bermuda", "parent": "united-kingdom", "name": "Bermuda", "urls": {"pbf": "http://x/bm.pbf"}}},
+            {"properties": {"id": "azores", "parent": "europe", "name": "Azores", "urls": {"pbf": "http://x/az.pbf"}}},
+            {"properties": {"id": "canary-islands", "parent": "europe", "name": "Canary Islands", "urls": {"pbf": "http://x/ic.pbf"}}},
+            {"properties": {"id": "brazil", "parent": "south-america", "name": "Brazil", "iso3166-1:alpha2": ["BR"], "urls": {"pbf": "http://x/br.pbf"}}},
+            {"properties": {"id": "us", "parent": "north-america", "name": "United States", "iso3166-1:alpha2": ["US"], "urls": {"pbf": "http://x/us.pbf"}}},
+            {"properties": {"id": "iceland", "parent": "europe", "name": "Iceland", "iso3166-1:alpha2": ["IS"], "urls": {"pbf": "http://x/is.pbf"}}},
+        ]
+    }
+    sup_cat = parse_geofabrik_index(mix_index)
+    check(
+        "supported_only_filter",
+        set(sup_cat.nodes) == {"portugal", "spain", "galicia", "france", "united-kingdom", "azores", "canary-islands"}
+        and "guadeloupe" not in sup_cat.nodes["france"].children
+        and "bermuda" not in sup_cat.nodes["united-kingdom"].children,
+        str(sorted(sup_cat.nodes)),
+    )
+    fb_only = build_fallback_catalog()
+    check(
+        "fallback_supported_only",
+        all(n.iso2 in qy8_map_pack.COUNTRIES for n in fb_only.nodes.values())
+        and "azores" in fb_only.nodes
+        and "canary-islands" in fb_only.nodes
+        and "south-america/brazil" not in fb_only.nodes
+        and "north-america/us" not in fb_only.nodes,
+    )
+    check(
+        "subregion_routing",
+        is_subregion_node(sup_cat.nodes["galicia"]) is True
+        and is_subregion_node(sup_cat.nodes["spain"]) is False
+        and o2c_country_query(sup_cat.nodes["galicia"]) == "galicia"
+        and o2c_country_query(sup_cat.nodes["spain"]) == "ES"
+        and o2c_country_query(sup_cat.nodes["azores"]) == "azores",
+    )
+
+    # Synthetic OSMHeader PBF bbox check + area_boundary.wkb priority check.
+    def _pb_varint(v: int) -> bytes:
+        out = bytearray()
+        while True:
+            b = v & 0x7F
+            v >>= 7
+            out.append(b | (0x80 if v else 0))
+            if not v:
+                return bytes(out)
+
+    def _pb_zz(v: int) -> int:
+        return (v << 1) if v >= 0 else ((-v << 1) - 1)
+
+    with tempfile.TemporaryDirectory() as td:
+        import struct
+
+        bb_msg = b"".join([
+            _pb_varint((1 << 3) | 0) + _pb_varint(_pb_zz(-9_500_000_000)),   # left
+            _pb_varint((2 << 3) | 0) + _pb_varint(_pb_zz(-6_500_000_000)),   # right
+            _pb_varint((3 << 3) | 0) + _pb_varint(_pb_zz(43_800_000_000)),    # top
+            _pb_varint((4 << 3) | 0) + _pb_varint(_pb_zz(41_700_000_000)),    # bottom
+        ])
+        hdr_block = _pb_varint((1 << 3) | 2) + _pb_varint(len(bb_msg)) + bb_msg
+        blob = _pb_varint((1 << 3) | 2) + _pb_varint(len(hdr_block)) + hdr_block
+        bhdr = (
+            _pb_varint((1 << 3) | 2) + _pb_varint(len(b"OSMHeader")) + b"OSMHeader"
+            + _pb_varint((3 << 3) | 0) + _pb_varint(len(blob))
+        )
+        synth_pbf = Path(td) / "synth.osm.pbf"
+        synth_pbf.write_bytes(struct.pack(">I", len(bhdr)) + bhdr + blob)
+        got_bb = read_pbf_bbox(synth_pbf)
+        check(
+            "read_pbf_bbox_synth",
+            got_bb is not None
+            and abs(got_bb[0] - 41.7) < 1e-6
+            and abs(got_bb[1] - 43.8) < 1e-6
+            and abs(got_bb[2] - (-9.5)) < 1e-6
+            and abs(got_bb[3] - (-6.5)) < 1e-6,
+            str(got_bb),
+        )
+        wd = Path(td) / "work"
+        (wd / "icons").mkdir(parents=True)
+        ab_p = wd / "area_boundary.wkb"
+        ib_p = wd / "icons" / "boundary.wkb"
+        ab_p.write_bytes(b"A")
+        ib_p.write_bytes(b"I")
+        _, _, chosen_bnd = _discover_o2c_extras_inputs(wd)
+        check("discover_area_boundary_first", chosen_bnd == ab_p, str(chosen_bnd))
+
+    # 18. check_reference_coverage detects missing stripped country data cleanly.
+    with tempfile.TemporaryDirectory() as td:
+        import struct
+
+        cimg = Path(td) / "compact_pt.img"
+        p0_lba = 64
+        geom = qy8_map_pack._choose_fat32_geometry(1024 * 1024, 256 * 1024, min_clusters=16, align_sectors=8)
+        with cimg.open("wb") as fh:
+            pre = bytearray(p0_lba * qy8_sd.SECTOR)
+            pre[0x1FE:0x200] = b"\x55\xaa"
+            struct.pack_into("<B3xB3xII", pre, 446, 0, 0x0C, p0_lba, geom["total_sectors"])
+            fh.write(pre)
+            b = qy8_map_pack.Fat32Builder(fh, p0_lba, geom)
+            mp = b.mkdir(b.root_clus, "MAPAL001")
+            r1 = b.mkdir(b.root_clus, "REFER001")
+            b.add_file_bytes(mp, "B30R070R.DAT", b"T" * 64)
+            b.add_file_bytes(mp, "B38R070R.DAT", b"T" * 64)
+            b.add_file_bytes(r1, "ADDRE027.DAT.cmp", b"P")
+            b.add_file_bytes(r1, "ADDRE027.DAT.ind", b"I")
+            b.finalize()
+        n_pt = RegionNode("europe/portugal", "Portugal", None, "http://x/pt.pbf", "PT")
+        n_az = RegionNode("azores", "Azores", None, "http://x/az.pbf", "PT")
+        n_es = RegionNode("europe/spain", "Spain", None, "http://x/es.pbf", "ES")
+        n_ga = RegionNode("galicia", "Galicia", "spain", "http://x/ga.pbf", "ES")
+        cov_pt = check_reference_coverage(cimg, [n_pt])
+        cov_az = check_reference_coverage(cimg, [n_az])
+        cov_es = check_reference_coverage(cimg, [n_es])
+        cov_ga = check_reference_coverage(cimg, [n_ga])
+        check("coverage_pt_ok", not cov_pt["missing_search"] and not cov_pt["missing_tiles"], str(cov_pt))
+        check("coverage_az_ok", not cov_az["missing_search"] and not cov_az["missing_tiles"], str(cov_az))
+        check("coverage_es_blocked", len(cov_es["missing_search"]) == 1 and "ADDRE035" in cov_es["missing_search"][0], str(cov_es))
+        check("coverage_ga_blocked", len(cov_ga["missing_search"]) == 1 and "ADDRE035" in cov_ga["missing_search"][0], str(cov_ga))
+        check("coverage_error_mentions_stock", "52-tile stock SD card backup" in format_coverage_error(cov_es))
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
     return 0

@@ -356,11 +356,21 @@ pub fn build_frway_with_tiles(
     ramps: &[RampInput],
     tile_recs: &TileRecs,
     shape_paths: &[PathBuf],
+    boundary: Option<&crate::clarion::Boundary>,
     bbox: (f64, f64, f64, f64),
     country_num: u16,
     out_dir: &Path,
 ) -> Result<(usize, usize, usize, usize, usize, usize, usize, usize)> {
     let (lon0, lat0, lon1, lat1) = bbox;
+    let inside = |lo: f64, la: f64| -> bool {
+        if !(lat0 <= la && la <= lat1 && lon0 <= lo && lo <= lon1) {
+            return false;
+        }
+        match boundary {
+            Some(b) => b.contains(lo, la),
+            None => true,
+        }
+    };
     let raw = unwrap_cmp(stock_cmp_b, stock_ind_b)?;
     let fw = read_frway_qy8(&raw)?;
     let want_ways: HashSet<i64> = ramps.iter().filter_map(|r| r.way).collect();
@@ -375,7 +385,7 @@ pub fn build_frway_with_tiles(
     for (rnum, rlist) in &fw.routes {
         for rm in rlist {
             let (la, lo) = parcel_latlon(rm.lat_w, rm.lon_w, rm.xw & 0x7FF, rm.y);
-            if !(lat0 <= la && la <= lat1 && lon0 <= lo && lo <= lon1) {
+            if !inside(lo, la) {
                 by_route.entry(rnum.clone()).or_default().push(rm.clone());
                 kept_outside += 1;
             }
@@ -402,7 +412,7 @@ pub fn build_frway_with_tiles(
         if route_s.is_empty() || name_s.is_empty() {
             continue;
         }
-        if !(lat0 <= rm.lat && rm.lat <= lat1 && lon0 <= rm.lon && rm.lon <= lon1) {
+        if !inside(rm.lon, rm.lat) {
             continue;
         }
         let rnum = route_s.into_bytes();
@@ -482,6 +492,7 @@ pub fn build_frway(
     ramps: &[RampInput],
     tile_paths: &[PathBuf],
     shape_paths: &[PathBuf],
+    boundary: Option<&crate::clarion::Boundary>,
     bbox: (f64, f64, f64, f64),
     country_num: u16,
     out_dir: &Path,
@@ -494,6 +505,7 @@ pub fn build_frway(
         ramps,
         &tile_recs,
         shape_paths,
+        boundary,
         bbox,
         country_num,
         out_dir,
@@ -528,5 +540,43 @@ mod tests {
         assert_eq!(back.routes.len(), 2);
         assert_eq!(back.routes[0].1[0].name, b"SAIDA 1");
         assert_eq!(back.routes[0].1[0].xw & 0x0800, 0x0800);
+    }
+
+    #[test]
+    fn test_frway_boundary_preserves_outside_polygon_inside_bbox() {
+        let (lw1, lo1, x1, y1) = parcel_point(39.0, -9.0); // inside polygon
+        let (lw2, lo2, x2, y2) = parcel_point(39.0, -7.0); // inside bbox, outside polygon
+        let mk_rm = |nm: &[u8], lw, lo, x, y| FrwayRamp {
+            name: nm.to_vec(), levels: vec![26, 10, 6, 35], attr: FRWAY_EXIT, index: 0,
+            lat_w: lw, lon_w: lo, xw: 0x0800 | x, y, glat: lw, glon: lo,
+            refs: vec![(2, 64, 1), (3, 64, 2)], first: true,
+        };
+        let pfx = vec![0u8; FRWAY_TRIE_AT];
+        let df = vec![0u8; 0x200];
+        let bin = assemble_frway_qy8(
+            &pfx, &df, &[(b"A1".to_vec(), vec![mk_rm(b"IN", lw1, lo1, x1, y1), mk_rm(b"OUT", lw2, lo2, x2, y2)])],
+        ).unwrap();
+        let (cmp_b, ind_b) = wrap_cmp(&bin);
+        let mut wkb = Vec::new();
+        wkb.push(1u8);
+        wkb.extend_from_slice(&3u32.to_le_bytes());
+        wkb.extend_from_slice(&1u32.to_le_bytes());
+        let pts = [(-10.0f64, 38.0f64), (-8.0, 38.0), (-8.0, 43.0), (-10.0, 43.0), (-10.0, 38.0)];
+        wkb.extend_from_slice(&(pts.len() as u32).to_le_bytes());
+        for (px, py) in pts {
+            wkb.extend_from_slice(&px.to_le_bytes());
+            wkb.extend_from_slice(&py.to_le_bytes());
+        }
+        let tmp = std::env::temp_dir().join(format!("qy8_fw_bnd_{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        let wkb_path = tmp.join("poly.wkb");
+        fs::write(&wkb_path, &wkb).unwrap();
+        let bnd = crate::clarion::Boundary::from_wkb_file(&wkb_path).unwrap();
+        let ladders = crate::clarion::SpatialLadder::from_pts(vec![(39.0, -9.0, vec![26, 10, 6, 35])]);
+        let (routes, n_ramps, kept, ..) = build_frway_with_tiles(
+            &cmp_b, &ind_b, &ladders, &[], &TileRecs::default(), &[], Some(&bnd), (-10.0, 38.0, -6.0, 43.0), 27, &tmp,
+        ).unwrap();
+        let _ = fs::remove_dir_all(&tmp);
+        assert_eq!((routes, n_ramps, kept), (1, 1, 1));
     }
 }

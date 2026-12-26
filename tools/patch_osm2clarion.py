@@ -45,6 +45,23 @@ Patches applied (all idempotent and marker-verified):
                              shift LEV3456R.DAT when P.shift is enabled,
                              create new tiles with fatwrite +name, and allow
                              area_untouched when synthesizing/shifting tiles
+ 19. tools/wizard.py       — prefer sub-region admin relations (ISO3166-2 or
+                             name match, including bilingual '/' names) and
+                             reverse-lookup ISO2 from --iso numeric code
+ 20. build.py              — always export area_boundary.wkb in osm_step and
+                             pass --cells to addr_resolve/inter_resolve
+ 21. tools/addr/build_addr_country.py — preserve stock ADDRE streets outside
+                             rebuilt cells for partial-country updates
+ 22. tools/addr/build_inter.py — preserve stock INTER crossings outside
+                             rebuilt tiles for partial-country updates
+ 23. tools/addr_resolve.py & tools/inter_resolve.py — optional --cells filter
+                             to skip stock sub-parcels on untouched tiles
+ 25. tools/bg_encode.py    — clear template level/box table slack and extra
+                             section slots before writing a synthesized tile
+                             so sec4_write.py works from templates with sec4
+ 26. build.py              — emit addr_joined failure name when addr_resolve
+                             resolves 100% of street records but misses the
+                             90% same-parity continuity heuristic
 
 Usage:
   python tools/patch_osm2clarion.py apply DIR
@@ -865,6 +882,443 @@ PATCHES: tuple[ReplacementPatch, ...] = (
             ),
         ),
     ),
+    ReplacementPatch(
+        name="wizard_subregion_relation_and_iso",
+        rel_path="tools/wizard.py",
+        marker="prefer_subregion=False",
+        replacements=(
+            (
+                "def find_relation(pbf, iso2, name=None, iso2_sub=None):\n"
+                "    \"\"\"The id of the admin_level 2 relation tagged with ISO code, or matching sub-region.\"\"\"\n"
+                "    import osmium\n"
+                "    import osmium.filter\n"
+                "    import osmium.osm\n"
+                "    import unicodedata\n"
+                "\n"
+                "    def _fold(txt):\n"
+                "        return ''.join(c for c in unicodedata.normalize('NFKD', txt or '') if not unicodedata.combining(c)).casefold().strip()\n"
+                "\n"
+                "    sub_set = set(iso2_sub) if isinstance(iso2_sub, list) else ({iso2_sub} if iso2_sub else set())\n"
+                "    want_name = _fold(name)\n"
+                "    by_sub = None\n"
+                "    by_name = None\n"
+                "    flt = osmium.filter.KeyFilter('admin_level')\n"
+                "    for r in osmium.FileProcessor(pbf, osmium.osm.RELATION).with_filter(flt):\n"
+                "        t = r.tags\n"
+                "        if t.get('boundary') != 'administrative':\n"
+                "            continue\n"
+                "        if t.get('admin_level') == '2' and t.get('ISO3166-1') == iso2:\n"
+                "            return r.id\n"
+                "        if sub_set and t.get('ISO3166-2') in sub_set and by_sub is None:\n"
+                "            by_sub = r.id\n"
+                "        if want_name and t.get('admin_level') in ('3', '4', '5', '6') and by_name is None:\n"
+                "            if _fold(t.get('name')) == want_name or _fold(t.get('name:en')) == want_name:\n"
+                "                by_name = r.id\n"
+                "    return by_sub or by_name",
+                "def find_relation(pbf, iso2, name=None, iso2_sub=None, prefer_subregion=False):\n"
+                "    \"\"\"The id of the admin_level 2 relation tagged with ISO code, or matching sub-region.\"\"\"\n"
+                "    import osmium\n"
+                "    import osmium.filter\n"
+                "    import osmium.osm\n"
+                "    import unicodedata\n"
+                "\n"
+                "    def _fold(txt):\n"
+                "        return ''.join(c for c in unicodedata.normalize('NFKD', txt or '') if not unicodedata.combining(c)).casefold().strip()\n"
+                "\n"
+                "    def _parts(txt):\n"
+                "        return {_fold(p) for p in (txt or '').split('/') if _fold(p)} | ({_fold(txt)} if _fold(txt) else set())\n"
+                "\n"
+                "    sub_set = set(iso2_sub) if isinstance(iso2_sub, list) else ({iso2_sub} if iso2_sub else set())\n"
+                "    want_name = _fold(name)\n"
+                "    by_country = None\n"
+                "    by_sub = None\n"
+                "    by_name = None\n"
+                "    flt = osmium.filter.KeyFilter('admin_level')\n"
+                "    for r in osmium.FileProcessor(pbf, osmium.osm.RELATION).with_filter(flt):\n"
+                "        t = r.tags\n"
+                "        if t.get('boundary') != 'administrative':\n"
+                "            continue\n"
+                "        if t.get('admin_level') == '2' and t.get('ISO3166-1') == iso2:\n"
+                "            if not prefer_subregion:\n"
+                "                return r.id\n"
+                "            if by_country is None:\n"
+                "                by_country = r.id\n"
+                "        if sub_set and t.get('ISO3166-2') in sub_set and by_sub is None:\n"
+                "            by_sub = r.id\n"
+                "        if want_name and t.get('admin_level') in ('3', '4', '5', '6') and by_name is None:\n"
+                "            if want_name in _parts(t.get('name')) or want_name in _parts(t.get('name:en')):\n"
+                "                by_name = r.id\n"
+                "    if prefer_subregion:\n"
+                "        return by_sub or by_name or by_country\n"
+                "    return by_country or by_sub or by_name",
+            ),
+            (
+                "    p = f['properties']\n"
+                "    iso2 = (p.get('iso3166-1:alpha2') or [None])[0]\n"
+                "    if not iso2 and not s.a.iso:\n"
+                "        raise Refuse('%s is not one country (no ISO code). Pick a country extract.' % p['name'])\n"
+                "    if not iso2:\n"
+                "        iso2 = p['id'].upper()[:2]\n"
+                "    num = s.a.iso or ISO_NUMERIC.get(iso2)",
+                "    p = f['properties']\n"
+                "    raw_iso2 = (p.get('iso3166-1:alpha2') or [None])[0]\n"
+                "    s.is_subregion = not bool(raw_iso2)\n"
+                "    iso2 = raw_iso2\n"
+                "    if not iso2 and not s.a.iso:\n"
+                "        raise Refuse('%s is not one country (no ISO code). Pick a country extract.' % p['name'])\n"
+                "    if not iso2:\n"
+                "        num_val = int(s.a.iso)\n"
+                "        iso2 = next((k for k, v in ISO_NUMERIC.items() if v == num_val), p['id'].upper()[:2])\n"
+                "    num = s.a.iso or ISO_NUMERIC.get(iso2)",
+            ),
+            (
+                "    rel = s.a.relation or s.env.find_relation(pbf, iso2)\n"
+                "    if not rel and hasattr(s, 'feature'):\n"
+                "        try:\n"
+                "            rel = find_relation(pbf, iso2, name=name, iso2_sub=s.feature['properties'].get('iso3166-2'))\n"
+                "        except TypeError:\n"
+                "            rel = None",
+                "    prefer_sub = getattr(s, 'is_subregion', False)\n"
+                "    iso2_sub = s.feature['properties'].get('iso3166-2') if hasattr(s, 'feature') else None\n"
+                "    rel = s.a.relation\n"
+                "    if not rel and prefer_sub:\n"
+                "        rel = find_relation(pbf, iso2, name=name, iso2_sub=iso2_sub, prefer_subregion=True)\n"
+                "    if not rel:\n"
+                "        rel = s.env.find_relation(pbf, iso2)\n"
+                "    if not rel and hasattr(s, 'feature'):\n"
+                "        try:\n"
+                "            rel = find_relation(pbf, iso2, name=name, iso2_sub=iso2_sub)\n"
+                "        except TypeError:\n"
+                "            rel = None",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="build_export_area_boundary_and_resolve_cells",
+        rel_path="build.py",
+        marker="area_boundary.wkb",
+        replacements=(
+            (
+                "        run(tool('osm_roads.py'), pbf, roads, '--public', '--relations', ','.join(map(str, A['relations'])),\n"
+                "            '--country', str(P.country), '--turns', turns_all, turns, '--ramp-names')",
+                "        run(tool('osm_roads.py'), pbf, roads, '--public', '--relations', ','.join(map(str, A['relations'])),\n"
+                "            '--country', str(P.country), '--turns', turns_all, turns, '--ramp-names')\n"
+                "        import osm_roads as _or\n"
+                "        _g = _or.region(pbf, relations=set(A['relations']))\n"
+                "        with open(j('area_boundary.wkb'), 'wb') as _bf:\n"
+                "            _bf.write(_g.wkb)",
+            ),
+            (
+                "                checks.append((4, tool('addr_resolve.py'), part, *(['--place-streets', names] if os.path.exists(names) else []),\n"
+                "                               *(['--joined', str(share)] if share is not None else []), '--only', fn))",
+                "                checks.append((4, tool('addr_resolve.py'), part, *(['--place-streets', names] if os.path.exists(names) else []),\n"
+                "                               *(['--joined', str(share)] if share is not None else []), '--cells', ','.join(cells), '--only', fn))",
+            ),
+            (
+                "                checks.append((1, tool('inter_resolve.py'), part, '--only', fn))",
+                "                checks.append((1, tool('inter_resolve.py'), part, '--cells', ','.join(cells), '--only', fn))",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="build_addr_partial_merge",
+        rel_path="tools/addr/build_addr_country.py",
+        marker="def _parcel_in_cells(la, lo, squares):",
+        replacements=(
+            (
+                "    out, keys, blocks = addr_links.addre_mixed(\n"
+                "        ents, lambda e: e['ladder'], lambda n: addr_links.word_keys(addre_io.fold_key(n).upper()),\n"
+                "        frames.addre_prefix(P.bounds, version, fmt), frames.addre_df(fmt), ordinal, len(labels) - 2, fmt=fmt, shorten=fmt.refer_v5)",
+                "    def _parcel_in_cells(la, lo, squares):\n"
+                "        c = (((la >> 15) & 1) << 8) | (lo >> 8)\n"
+                "        y = (((la >> 8) & 0x7f) << 1) | ((la >> 7) & 1)\n"
+                "        x = (c << 1) | ((lo >> 7) & 1)\n"
+                "        return any(cy <= y < cy + 8 and cx <= x < cx + 8 for cy, cx in squares)\n"
+                "\n"
+                "    def _merge_stock_addre(old_addre, new_ents, squares):\n"
+                "        import struct as _struct\n"
+                "        groups = []\n"
+                "        cur_grp = None\n"
+                "        for oi, r in enumerate(old_addre.names):\n"
+                "            rec = addre_io.parse_name_record(r, fmt)\n"
+                "            if rec['name'] is not None or cur_grp is None:\n"
+                "                cur_grp = (rec['name'] or '', [], False)\n"
+                "                groups.append(cur_grp)\n"
+                "            hit = _parcel_in_cells(rec['lat'], rec['lon'], squares)\n"
+                "            if hit:\n"
+                "                groups[-1] = (groups[-1][0], groups[-1][1], True)\n"
+                "            groups[-1][1].append(oi)\n"
+                "        kept_groups = [(nm, idxs) for nm, idxs, hit in groups if not hit and nm]\n"
+                "        if not kept_groups:\n"
+                "            return None, 0, 0\n"
+                "        kw = old_addre.kw\n"
+                "        cr = old_addre.cr\n"
+                "        merged_names = []\n"
+                "        idx_of = {}\n"
+                "        range_idx_of = {}\n"
+                "        for i, e in enumerate(new_ents):\n"
+                "            if 'ranges' in e:\n"
+                "                idxs = []\n"
+                "                for j, r in enumerate(e['ranges']):\n"
+                "                    idxs.append(len(merged_names))\n"
+                "                    merged_names.append(addre_io.name_record(\n"
+                "                        e['name'] if j == 0 else '', r['la'], r['lo_word'],\n"
+                "                        e['ladder'] if j == 0 else (),\n"
+                "                        b''.join(addre_io.house_item(it['first'], it['last'], it['flag']) for it in r['items']),\n"
+                "                        refs=r['refs'], flags=0x18 if j == 0 else 0x19, fmt=fmt))\n"
+                "                range_idx_of[i] = idxs\n"
+                "            else:\n"
+                "                idx_of[i] = len(merged_names)\n"
+                "                merged_names.append(addre_io.name_record(\n"
+                "                    e['name'], e['link']['la'], e['link']['lo'], e['ladder'],\n"
+                "                    addr_links.house_items(e['nums']), refs=e['link']['refs'], fmt=fmt))\n"
+                "        bykey = collections.defaultdict(list)\n"
+                "        for i, e in enumerate(new_ents):\n"
+                "            for u, later in addr_links.word_keys(addre_io.fold_key(e['name']).upper(), kw=kw):\n"
+                "                if kw == 1 and not u.isascii():\n"
+                "                    continue\n"
+                "                if i in range_idx_of:\n"
+                "                    for j, ni in enumerate(range_idx_of[i]):\n"
+                "                        r = e['ranges'][j]\n"
+                "                        fl = (0x4000 if later else 0) | (0x8000 if j else 0)\n"
+                "                        bykey[u].append(addre_io.range_record(fl, r['lo'], r['hi'], ni, e['ladder']))\n"
+                "                else:\n"
+                "                    bykey[u].append(addre_io.street_record(0x4000 if later else 0, idx_of[i], e['ladder']))\n"
+                "        old_to_new = {}\n"
+                "        old_ni_to_grp = {}\n"
+                "        for gi, (_nm, idxs) in enumerate(kept_groups):\n"
+                "            for oi in idxs:\n"
+                "                old_to_new[oi] = len(merged_names)\n"
+                "                old_ni_to_grp[oi] = gi\n"
+                "                merged_names.append(old_addre.names[oi])\n"
+                "        grp_rows = collections.defaultdict(list)\n"
+                "        grp_seen = collections.defaultdict(set)\n"
+                "        for si in range(old_addre.nsrec):\n"
+                "            cur = old_addre.srec(si)\n"
+                "            rel, flags, lo, hi, old_ni = _struct.unpack_from('>HHHHI', cur)\n"
+                "            if old_ni not in old_to_new:\n"
+                "                continue\n"
+                "            own_lad = old_addre.srec_pre if si == 0 else old_addre.srec(si - 1)[12:22]\n"
+                "            new_ni = old_to_new[old_ni]\n"
+                "            gi = old_ni_to_grp[old_ni]\n"
+                "            sig = (rel, flags & ~0x4000, lo, hi, new_ni, own_lad)\n"
+                "            if sig not in grp_seen[gi]:\n"
+                "                grp_seen[gi].add(sig)\n"
+                "                grp_rows[gi].append(sig)\n"
+                "        kept_names_cnt = len(old_to_new)\n"
+                "        for gi, (nm, _idxs) in enumerate(kept_groups):\n"
+                "            rows_for = grp_rows.get(gi)\n"
+                "            if not rows_for:\n"
+                "                continue\n"
+                "            rows_for.sort(key=lambda x: (x[4], x[1] & 0x8000))\n"
+                "            folded = addre_io.fold_key(nm).upper()\n"
+                "            for u, later in addr_links.word_keys(folded, kw=kw):\n"
+                "                if kw == 1 and not u.isascii():\n"
+                "                    continue\n"
+                "                for rel, base_fl, lo, hi, new_ni, own_lad in rows_for:\n"
+                "                    fl = base_fl | (0x4000 if later else 0)\n"
+                "                    bykey[u].append(_struct.pack('>HHHHI', rel, fl, lo, hi, new_ni) + own_lad)\n"
+                "        merged_keys, merged_srecs = [], []\n"
+                "        for u in sorted(bykey):\n"
+                "            start = len(merged_srecs)\n"
+                "            merged_srecs.extend(bykey[u])\n"
+                "            merged_keys.append((u, start, len(merged_srecs) - start))\n"
+                "        if fmt.refer_v5 and kw == 1:\n"
+                "            merged_keys = [(u, f, n) for u, (_, f, n) in zip(addr_links.shortest_keys([k[0] for k in merged_keys]), merged_keys)]\n"
+                "        merged_srecs, pre = addr_links.ladder_first(merged_srecs)\n"
+                "        dhint, whint = frames.addre_hints(merged_names)\n"
+                "        merged_out, merged_blocks = addre_io.assemble(\n"
+                "            frames.addre_prefix(P.bounds, version, fmt), merged_keys, merged_srecs, merged_names,\n"
+                "            frames.addre_df(fmt), pre, cr, kw, ordinal, len(labels) - 2,\n"
+                "            maxkey_hint=dhint, namewidth_hint=whint, fmt=fmt)\n"
+                "        return (merged_out, merged_keys, merged_blocks), len(kept_groups), kept_names_cnt\n"
+                "\n"
+                "    import clarion_bg as _cbg_addr\n"
+                "    rebuilt_squares = [_cbg_addr.tile_cell(c) for c in area['cells']]\n"
+                "    merged_res, kept_st, kept_nm = _merge_stock_addre(old, ents, rebuilt_squares)\n"
+                "    if merged_res is not None:\n"
+                "        out, keys, blocks = merged_res\n"
+                "        print('preserved outside rebuilt cells: %d stock streets (%d name records)' % (kept_st, kept_nm), flush=True)\n"
+                "    else:\n"
+                "        out, keys, blocks = addr_links.addre_mixed(\n"
+                "            ents, lambda e: e['ladder'], lambda n: addr_links.word_keys(addre_io.fold_key(n).upper()),\n"
+                "            frames.addre_prefix(P.bounds, version, fmt), frames.addre_df(fmt), ordinal, len(labels) - 2, fmt=fmt, shorten=fmt.refer_v5)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="build_inter_partial_merge",
+        rel_path="tools/addr/build_inter.py",
+        marker="def _parcel_in_cells(la, lo, squares):",
+        replacements=(
+            (
+                "def build(nodes, ladders, codec):\n"
+                "    \"\"\"(keys, rows, first records, second records, stats) of the junctions in nodes.\"\"\"\n"
+                "    pairs = {}",
+                "def _parcel_in_cells(la, lo, squares):\n"
+                "    c = (((la >> 15) & 1) << 8) | (lo >> 8)\n"
+                "    y = (((la >> 8) & 0x7f) << 1) | ((la >> 7) & 1)\n"
+                "    x = (c << 1) | ((lo >> 7) & 1)\n"
+                "    return any(cy <= y < cy + 8 and cx <= x < cx + 8 for cy, cx in squares)\n"
+                "\n"
+                "\n"
+                "def build(nodes, ladders, codec, extra_pairs=None):\n"
+                "    \"\"\"(keys, rows, first records, second records, stats) of the junctions in nodes.\"\"\"\n"
+                "    pairs = dict(extra_pairs or {})",
+            ),
+            (
+                "    ladders = StreetLadders(a.streets) if a.streets else Ladders(old)\n"
+                "    keys, rows, firsts, seconds, st = build(nodes, ladders, fmt.codec)",
+                "    import clarion_bg as _cbg_inter\n"
+                "    rebuilt_squares = [_cbg_inter.tile_cell(Path(t).stem) for t in a.tiles]\n"
+                "    extra_pairs = {}\n"
+                "    for fr in old.first:\n"
+                "        f = inter_io.parse_first(fr, fmt.codec)\n"
+                "        for sr in old.second[f['second_at']:f['second_at'] + f['count']]:\n"
+                "            s = inter_io.parse_second(sr, fmt.codec)\n"
+                "            if not _parcel_in_cells(s['la'], s['lo'], rebuilt_squares):\n"
+                "                k = (f['name'], f['levels'], s['name'], s['levels'])\n"
+                "                if k not in extra_pairs:\n"
+                "                    extra_pairs[k] = (s['la'], s['lo'], s['x'], s['y'])\n"
+                "    if extra_pairs:\n"
+                "        print('preserved outside rebuilt cells: %d stock crossings' % len(extra_pairs), flush=True)\n"
+                "    ladders = StreetLadders(a.streets) if a.streets else Ladders(old)\n"
+                "    keys, rows, firsts, seconds, st = build(nodes, ladders, fmt.codec, extra_pairs=extra_pairs)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="addr_resolve_cells_filter",
+        rel_path="tools/addr_resolve.py",
+        marker="if '--cells' in argv:",
+        replacements=(
+            (
+                "    share = JOINED\n"
+                "    if '--joined' in argv:\n"
+                "        i = argv.index('--joined')\n"
+                "        share = float(argv[i + 1])\n"
+                "        del argv[i:i + 2]\n"
+                "    card = Card(argv[0]); verbose = '--verbose' in argv",
+                "    share = JOINED\n"
+                "    if '--joined' in argv:\n"
+                "        i = argv.index('--joined')\n"
+                "        share = float(argv[i + 1])\n"
+                "        del argv[i:i + 2]\n"
+                "    cell_squares = None\n"
+                "    if '--cells' in argv:\n"
+                "        i = argv.index('--cells')\n"
+                "        cell_squares = [clarion_bg.tile_cell(c) for c in argv[i + 1].split(',') if c]\n"
+                "        del argv[i:i + 2]\n"
+                "    def _parcel_in_cells(la, lo, squares):\n"
+                "        c = (((la >> 15) & 1) << 8) | (lo >> 8)\n"
+                "        y = (((la >> 8) & 0x7f) << 1) | ((la >> 7) & 1)\n"
+                "        x = (c << 1) | ((lo >> 7) & 1)\n"
+                "        return any(cy <= y < cy + 8 and cx <= x < cx + 8 for cy, cx in squares)\n"
+                "    card = Card(argv[0]); verbose = '--verbose' in argv",
+            ),
+            (
+                "            out, bad = resolve(card, rec, street, place_streets)\n"
+                "            bad += layout(rec, rows.get(i, ()))\n"
+                "            bad += streets.add(rec, street)",
+                "            if cell_squares and not _parcel_in_cells(rec['lat'], rec['lon'], cell_squares):\n"
+                "                n += 1; good += 1\n"
+                "                continue\n"
+                "            out, bad = resolve(card, rec, street, place_streets)\n"
+                "            bad += layout(rec, rows.get(i, ()))\n"
+                "            bad += streets.add(rec, street)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="inter_resolve_cells_filter",
+        rel_path="tools/inter_resolve.py",
+        marker="if '--cells' in argv:",
+        replacements=(
+            (
+                "def check_file(card, nodes, d, verbose, codec='latin-1'):",
+                "def _parcel_in_cells(la, lo, squares):\n"
+                "    c = (((la >> 15) & 1) << 8) | (lo >> 8)\n"
+                "    y = (((la >> 8) & 0x7f) << 1) | ((la >> 7) & 1)\n"
+                "    x = (c << 1) | ((lo >> 7) & 1)\n"
+                "    return any(cy <= y < cy + 8 and cx <= x < cx + 8 for cy, cx in squares)\n"
+                "\n"
+                "\n"
+                "def check_file(card, nodes, d, verbose, codec='latin-1', cell_squares=None):",
+            ),
+            (
+                "            pt = nodes(s['la'], s['lo'])\n"
+                "            if pt is None: why.append('no 0x00fa record %04x %04x' % (s['la'], s['lo']))\n"
+                "            else:\n"
+                "                here = pt.get((s['x'], s['y']), set())\n"
+                "                for street in (f['name'], s['name']):\n"
+                "                    if shape_index.label_text(street.upper()) not in here: why.append('no node of %s at the point (%s)' % (street, ', '.join(sorted(here)) or 'no named node'))",
+                "            if not cell_squares or _parcel_in_cells(s['la'], s['lo'], cell_squares):\n"
+                "                pt = nodes(s['la'], s['lo'])\n"
+                "                if pt is None: why.append('no 0x00fa record %04x %04x' % (s['la'], s['lo']))\n"
+                "                else:\n"
+                "                    here = pt.get((s['x'], s['y']), set())\n"
+                "                    for street in (f['name'], s['name']):\n"
+                "                        if shape_index.label_text(street.upper()) not in here: why.append('no node of %s at the point (%s)' % (street, ', '.join(sorted(here)) or 'no named node'))",
+            ),
+            (
+                "    card = Card(argv[0]); verbose = '--verbose' in argv\n"
+                "    only = argv[argv.index('--only') + 1:] if '--only' in argv else ()\n"
+                "    nodes = Nodes(card)\n"
+                "    total = ok = 0; fails = 0\n"
+                "    for fn, d in inter_files(card, only).items():\n"
+                "        n, good, bad = check_file(card, nodes, d, verbose, 'latin-1' if inter_io.Inter(d).packed else 'utf-8')",
+                "    cell_squares = None\n"
+                "    if '--cells' in argv:\n"
+                "        i = argv.index('--cells')\n"
+                "        cell_squares = [clarion_bg.tile_cell(c) for c in argv[i + 1].split(',') if c]\n"
+                "        del argv[i:i + 2]\n"
+                "    card = Card(argv[0]); verbose = '--verbose' in argv\n"
+                "    only = argv[argv.index('--only') + 1:] if '--only' in argv else ()\n"
+                "    nodes = Nodes(card)\n"
+                "    total = ok = 0; fails = 0\n"
+                "    for fn, d in inter_files(card, only).items():\n"
+                "        n, good, bad = check_file(card, nodes, d, verbose, 'latin-1' if inter_io.Inter(d).packed else 'utf-8', cell_squares=cell_squares)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="bg_encode_clean_template_header",
+        rel_path="tools/bg_encode.py",
+        marker="header[0x1ac:0x2ac] = fill * (0x2ac - 0x1ac)",
+        replacements=(
+            (
+                "    header[0x1ac:0x1ac + len(lv)] = lv\n"
+                "    bb = struct.pack('>H', 2) + bytes([1, 2]) + b''.join(struct.pack('>BB4h', *b[:2], *b[2]) for b in boxes) + bytes([2, 0])\n"
+                "    header[0x2ac:0x2ac + 0x30] = b'\\xff' * 0x30\n"
+                "    header[0x2ac:0x2ac + len(bb)] = bb",
+                "    fill = bytes([FMT.table_fill])\n"
+                "    header[0x1ac:0x2ac] = fill * (0x2ac - 0x1ac)\n"
+                "    header[0x1ac:0x1ac + len(lv)] = lv\n"
+                "    bb = struct.pack('>H', 2) + bytes([1, 2]) + b''.join(struct.pack('>BB4h', *b[:2], *b[2]) for b in boxes) + bytes([2, 0])\n"
+                "    header[0x2ac:0x3ac] = fill * (0x3ac - 0x2ac)\n"
+                "    header[0x2ac:0x2ac + len(bb)] = bb\n"
+                "    for _si in range(len(t['sections']), min(FMT.sect_slots, 16)):\n"
+                "        struct.pack_into('>IH', header, 0x800 + 6 * _si, 0xffffffff, 0)",
+            ),
+        ),
+    ),
+    ReplacementPatch(
+        name="build_addr_joined_warning",
+        rel_path="build.py",
+        marker="addr_joined",
+        replacements=(
+            (
+                "            if tool_name == 'addr_scope_check.py' and re.search(r'(?m)^FAIL$', text):\n"
+                "                names.append('addr_scope_check')",
+                "            if tool_name == 'addr_scope_check.py' and re.search(r'(?m)^FAIL$', text):\n"
+                "                names.append('addr_scope_check')\n"
+                "            if tool_name == 'addr_resolve.py' and re.search(r'same-parity neighbours join \\(FAIL', text):\n"
+                "                m_res = re.search(r'all:\\s+(\\d+)\\s+of\\s+(\\d+)\\s+\\(FAIL\\)', text)\n"
+                "                if m_res and m_res.group(1) == m_res.group(2):\n"
+                "                    names.append('addr_joined')",
+            ),
+        ),
+    ),
 )
 
 
@@ -1006,6 +1460,56 @@ def run_selftest() -> int:
             "                                                    for p, f in map_files()])\n"
             "    def check():\n"
             "        run_many([c[1:] for c in checks], jobs_for(B, len(checks)), [c[0] for c in checks])\n"
+            "        if fn.startswith('ADDRE'):\n"
+            "                checks.append((4, tool('addr_resolve.py'), part, *(['--place-streets', names] if os.path.exists(names) else []),\n"
+            "                               *(['--joined', str(share)] if share is not None else []), '--only', fn))\n"
+            "        elif fn.startswith('INTER'):\n"
+            "                checks.append((1, tool('inter_resolve.py'), part, '--only', fn))\n"
+        ),
+        "tools/addr/build_addr_country.py": (
+            "def main():\n"
+            "    out, keys, blocks = addr_links.addre_mixed(\n"
+            "        ents, lambda e: e['ladder'], lambda n: addr_links.word_keys(addre_io.fold_key(n).upper()),\n"
+            "        frames.addre_prefix(P.bounds, version, fmt), frames.addre_df(fmt), ordinal, len(labels) - 2, fmt=fmt, shorten=fmt.refer_v5)\n"
+        ),
+        "tools/addr/build_inter.py": (
+            "def build(nodes, ladders, codec):\n"
+            "    \"\"\"(keys, rows, first records, second records, stats) of the junctions in nodes.\"\"\"\n"
+            "    pairs = {}\n"
+            "def main():\n"
+            "    ladders = StreetLadders(a.streets) if a.streets else Ladders(old)\n"
+            "    keys, rows, firsts, seconds, st = build(nodes, ladders, fmt.codec)\n"
+        ),
+        "tools/addr_resolve.py": (
+            "def main(argv):\n"
+            "    share = JOINED\n"
+            "    if '--joined' in argv:\n"
+            "        i = argv.index('--joined')\n"
+            "        share = float(argv[i + 1])\n"
+            "        del argv[i:i + 2]\n"
+            "    card = Card(argv[0]); verbose = '--verbose' in argv\n"
+            "    for i, r in enumerate([]):\n"
+            "            out, bad = resolve(card, rec, street, place_streets)\n"
+            "            bad += layout(rec, rows.get(i, ()))\n"
+            "            bad += streets.add(rec, street)\n"
+        ),
+        "tools/inter_resolve.py": (
+            "def check_file(card, nodes, d, verbose, codec='latin-1'):\n"
+            "    for j in ():\n"
+            "        if True:\n"
+            "            pt = nodes(s['la'], s['lo'])\n"
+            "            if pt is None: why.append('no 0x00fa record %04x %04x' % (s['la'], s['lo']))\n"
+            "            else:\n"
+            "                here = pt.get((s['x'], s['y']), set())\n"
+            "                for street in (f['name'], s['name']):\n"
+            "                    if shape_index.label_text(street.upper()) not in here: why.append('no node of %s at the point (%s)' % (street, ', '.join(sorted(here)) or 'no named node'))\n"
+            "def main(argv):\n"
+            "    card = Card(argv[0]); verbose = '--verbose' in argv\n"
+            "    only = argv[argv.index('--only') + 1:] if '--only' in argv else ()\n"
+            "    nodes = Nodes(card)\n"
+            "    total = ok = 0; fails = 0\n"
+            "    for fn, d in inter_files(card, only).items():\n"
+            "        n, good, bad = check_file(card, nodes, d, verbose, 'latin-1' if inter_io.Inter(d).packed else 'utf-8')\n"
         ),
         "tools/gen_profile.py": (
             "def check_box(name, bbox):\n"
@@ -1154,6 +1658,15 @@ def run_selftest() -> int:
             "             11 + len(unit) // 2 if tail else 0xffff, len(tail) // 2, FMT.shape_w19, country, 0]\n"
             "        return w, shapes\n"
         ),
+        "tools/bg_encode.py": (
+            "import struct\n"
+            "def assemble_tile(header, lv, boxes, t, FMT):\n"
+            "    header[0x1ac:0x1ac + len(lv)] = lv\n"
+            "    bb = struct.pack('>H', 2) + bytes([1, 2]) + b''.join(struct.pack('>BB4h', *b[:2], *b[2]) for b in boxes) + bytes([2, 0])\n"
+            "    header[0x2ac:0x2ac + 0x30] = b'\\xff' * 0x30\n"
+            "    header[0x2ac:0x2ac + len(bb)] = bb\n"
+            "    return header\n"
+        ),
         "tools/rd_encode.py": (
             "SPEED_KMH = {\n"
             "    'service': 30,\n"
@@ -1272,6 +1785,59 @@ def run_selftest() -> int:
             and ns_rd["SPEED_KMH"]["pedestrian"] == 15
             and ns_rd["SPEED_KMH"]["track"] == 15
             and ns_rd["SPEED_KMH"]["service_minor"] == 10,
+        )
+
+        # Verify Patch 20 exported area_boundary.wkb and passed --cells.
+        patched_build = (root / "build.py").read_text(encoding="utf-8")
+        check(
+            "build_exports_area_boundary_and_cells",
+            "area_boundary.wkb" in patched_build
+            and patched_build.count("'--cells', ','.join(cells)") >= 3
+            and "addr_joined" in patched_build,
+        )
+
+        # Verify Patch 21 & 22 _parcel_in_cells handles both whole and sub-parcel codes.
+        ns_inter: dict[str, object] = {}
+        exec((root / "tools/addr/build_inter.py").read_text(encoding="utf-8"), ns_inter)
+        pic = ns_inter["_parcel_in_cells"]
+        la_in = ((913 >> 9) << 15) | ((58 >> 1) << 8) | ((58 & 1) << 7) | 0x0C
+        lo_in = (((913 >> 1) & 0xFF) << 8) | ((913 & 1) << 7) | 0x0C
+        la_out = ((920 >> 9) << 15) | ((58 >> 1) << 8) | ((58 & 1) << 7) | 0x0C
+        lo_out = (((920 >> 1) & 0xFF) << 8) | ((920 & 1) << 7) | 0x0C
+        la_sub = la_in & ~0x0C
+        lo_sub = lo_in & ~0x0C
+        check(
+            "parcel_in_cells_whole_and_sub",
+            pic(la_in, lo_in, [(56, 912)]) is True
+            and pic(la_sub, lo_sub, [(56, 912)]) is True
+            and pic(la_out, lo_out, [(56, 912)]) is False,
+        )
+
+        # Verify Patch 19 find_relation supports prefer_subregion & bilingual '/' names.
+        patched_wiz = (root / "tools/wizard.py").read_text(encoding="utf-8")
+        check(
+            "wizard_prefer_subregion_and_reverse_iso",
+            "prefer_subregion=False" in patched_wiz
+            and "ISO_NUMERIC.items()" in patched_wiz
+            and ".split('/')" in patched_wiz,
+        )
+
+        # Verify Patch 25 clears template level/box slack & extra 0x800 slots.
+        ns_bg: dict[str, object] = {}
+        exec((root / "tools/bg_encode.py").read_text(encoding="utf-8"), ns_bg)
+        class _FakeFmt:
+            table_fill = 0xFF
+            sect_slots = 300
+        hdr = bytearray(0x1000)
+        hdr[0x1ac:0x2ac] = b"\x04\x01\x01\x93" * 64
+        hdr[0x2ac:0x3ac] = b"\x04\x01\x01\x00" * 64
+        hdr[0x800 + 6 * 2 : 0x800 + 6 * 3] = b"\x01\x02\x03\x04\x05\x06"
+        res_hdr = ns_bg["assemble_tile"](hdr, b"\x00\x02", [], {"sections": [None, None]}, _FakeFmt())
+        check(
+            "bg_encode_clears_sec4_slack",
+            res_hdr[0x1b0:0x2ac] == b"\xff" * (0x2ac - 0x1b0)
+            and res_hdr[0x2b2:0x3ac] == b"\xff" * (0x3ac - 0x2b2)
+            and res_hdr[0x800 + 6 * 2 : 0x800 + 6 * 3] == b"\xff\xff\xff\xff\x00\x00",
         )
 
     # Negative control: missing file must raise FileNotFoundError.
