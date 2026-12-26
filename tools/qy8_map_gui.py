@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 import hashlib
 import http.server
 import json
+import locale
 import os
 from pathlib import Path
 import re
@@ -45,6 +46,376 @@ if HERE not in sys.path:
 
 import qy8_map_pack  # noqa: E402
 import qy8_sd  # noqa: E402
+
+APP_VERSION = "0.1.0-beta.10"
+EULA_VERSION = 1
+MIN_FREE_GB = 8.0
+
+_FALLBACK_EULA_TEXT = (
+    "OSM2Leaf QY8 Map Builder — License, Map Data & Safety Notice\n\n"
+    "Software licensed under GNU GPL-3.0-or-later.\n"
+    "Map data (c) OpenStreetMap contributors (ODbL-1.0), extracts by Geofabrik.\n\n"
+    "SAFETY & BACKUP DISCLAIMER:\n"
+    "- Always keep your original factory SD card read-only as a backup.\n"
+    "- Test generated images on a spare SD card or emulator before road use.\n"
+    "- Never operate navigation menus while driving. Always obey road signs.\n"
+    "- Provided AS IS without warranty of any kind.\n"
+)
+
+UI_STRINGS: dict[str, dict[str, str]] = {
+    "en": {
+        "win_title": "OSM2Leaf QY8 Map Builder",
+        "subtitle": "Clarion QY8xxx · Nissan Leaf ZE1 / AZE0 · v{ver}",
+        "btn_eula": "EULA / Safety",
+        "btn_about": "About",
+        "frame_ref": "1. Reference SD Image",
+        "lbl_img_path": "Image path:",
+        "btn_browse": "Browse...",
+        "ref_none": "Select your read-only QY8 SD card backup (.img).",
+        "ref_inspecting": "Inspecting reference image...",
+        "ref_stock": "● Full backup: {label} · {tiles} tiles · {size}",
+        "ref_compact": "▲ Compact image: {label} · {tiles} tiles · {size} (only included countries can be updated)",
+        "ref_invalid": "✖ Invalid reference image: {err}",
+        "frame_map": "2. OpenStreetMap (OSM) Map Selection",
+        "lbl_select_map": "Filter:",
+        "filter_placeholder": "Filter maps (e.g. Portugal, Galicia, Azores)...",
+        "btn_clear_filter": "✕",
+        "btn_clear_sel": "Clear Selection",
+        "sel_none": "No regions selected.",
+        "sel_summary": "Selected: {names} ({cached} cached, {missing} to download)",
+        "cache_hit_badge": "⚡ Fleet Cache HIT — fast repack!",
+        "frame_opts": "3. Map Options & Extras",
+        "opt_ev": "EV Chargers (<1 min)",
+        "opt_poi": "POIs (~1 min)",
+        "opt_frway": "Motorway Exits (<1 min)",
+        "opt_zcode": "Postcodes (<1 min)",
+        "lbl_buildings": "Buildings (max zoom):",
+        "buildings_hint": "off  |  cities (~2 min, recommended)  |  full country (~2 min)",
+        "opt_all_drivable": "All drivable roads (tracks, parking & private)",
+        "opt_use_cache": "Reuse build cache (fleet mode)",
+        "cache_empty": "Cache: empty",
+        "cache_info": "Cache: {cnt} build(s), {size}",
+        "btn_clear_cache": "Clear Cache",
+        "frame_prog": "4. Progress & Activity Log",
+        "btn_open_out": "Open Folder",
+        "btn_open_log": "Open Log",
+        "btn_clear_log": "Clear",
+        "status_ready": "Ready",
+        "btn_cancel": "Cancel",
+        "btn_download": "Download",
+        "btn_patch": "Build SD Image",
+        "eula_title": "License, Map Data & Safety Notice",
+        "eula_check": "I have read and accept the license terms and automotive safety disclaimer.",
+        "eula_accept": "Accept & Continue",
+        "eula_decline": "Decline & Exit",
+        "eula_close": "Close",
+        "about_title": "About OSM2Leaf QY8 Map Builder",
+        "about_body": (
+            "OSM2Leaf QY8 Map Builder v{ver}\n\n"
+            "Community map builder for Clarion QY8xxx navigation head units\n"
+            "(Nissan Leaf ZE1 / late AZE0 / e-NV200, X08-03-00 / CLA-NAVI06-01).\n\n"
+            "Software: GPL-3.0-or-later\n"
+            "Map data: © OpenStreetMap contributors (ODbL-1.0)\n"
+            "Extracts: Geofabrik GmbH\n"
+            "Core engines: osm2clarion & native Rust qy8-extras\n\n"
+            "Project: https://github.com/drrcastro/OSM2Leaf"
+        ),
+        "dlg_no_map_title": "No map selected",
+        "dlg_no_map_body": "Select at least one country or region first.",
+        "dlg_no_ref_title": "Missing reference image",
+        "dlg_no_ref_body": "Select a reference QY8 SD .img file first.",
+        "dlg_ref_err_title": "Cannot inspect reference image",
+        "dlg_missing_data_title": "Missing base data in reference image",
+        "dlg_compact_title": "Compact reference image detected",
+        "dlg_compact_body": (
+            "The selected reference image contains only {tiles} map tile(s) "
+            "(likely a previously packed image rather than the full 52-tile stock SD backup).\n\n"
+            "Updating another country or region works best using your full stock SD backup as reference.\n\n"
+            "Continue anyway?"
+        ),
+        "dlg_sub_title": "Partial-country update selected",
+        "dlg_sub_body": (
+            "Selected sub-region(s):\n{summary}\n\n"
+            "Only the map tile(s) covering the selected sub-region will be rebuilt.\n"
+            "Untouched tiles and search records for the rest of the country are preserved.\n"
+            "Note: roads of neighbouring areas inside shared boundary tiles may have gaps.\n\n"
+            "Continue?"
+        ),
+        "dlg_space_title": "Low disk space",
+        "dlg_space_body": (
+            "At least {need:.1f} GiB of free disk space is recommended for map compilation.\n\n"
+            "Output folder free: {out_free}\n"
+            "Temp folder free:   {tmp_free}\n\n"
+            "Continue anyway?"
+        ),
+        "dlg_dl_title": "Download required",
+        "dlg_dl_body": "Download {cnt} missing OSM extract(s) ({names}) before patching?",
+        "dlg_save_title": "Save patched QY8 SD image",
+        "dlg_bad_out_title": "Invalid output path",
+        "dlg_cache_empty_title": "Build cache empty",
+        "dlg_cache_empty_body": "There are no cached fleet builds to clear.",
+        "dlg_cache_clear_title": "Clear build cache",
+        "dlg_cache_clear_body": (
+            "Delete {cnt} cached fleet build(s) ({size})?\n"
+            "Downloaded OSM .pbf extracts will be kept."
+        ),
+        "dlg_no_log_title": "No log file",
+        "dlg_no_log_body": "No patch log found yet at:\n{path}",
+        "dlg_open_log_err": "Cannot open log",
+        "dlg_done_title": "Build complete",
+        "dlg_done_body": "Successfully built:\n{path}\n\nSize: {size}\nElapsed: {elapsed}\n\nOpen output folder now?",
+        "status_dl_done": "Ready — downloaded {cnt} map extract(s)",
+        "status_dl_cancel": "Download cancelled",
+        "status_dl_err": "Download error: {err}",
+        "status_patch_cancel": "Patch cancelled",
+        "status_patch_err": "Patch error: {err}",
+        "status_cancelling": "Cancelling...",
+        "status_cache_cleared": "Cleared fleet build cache ({size} freed)",
+        "status_ready_ref": "Ready — {label} ({size})",
+    },
+    "pt": {
+        "win_title": "OSM2Leaf QY8 Map Builder",
+        "subtitle": "Clarion QY8xxx · Nissan Leaf ZE1 / AZE0 · v{ver}",
+        "btn_eula": "Licença / Segurança",
+        "btn_about": "Sobre",
+        "frame_ref": "1. Imagem SD de Referência",
+        "lbl_img_path": "Caminho:",
+        "btn_browse": "Procurar...",
+        "ref_none": "Selecione o backup do cartão SD QY8 original (.img, só leitura).",
+        "ref_inspecting": "A inspecionar imagem de referência...",
+        "ref_stock": "● Backup completo: {label} · {tiles} tiles · {size}",
+        "ref_compact": "▲ Imagem compacta: {label} · {tiles} tiles · {size} (só países incluídos podem ser atualizados)",
+        "ref_invalid": "✖ Imagem de referência inválida: {err}",
+        "frame_map": "2. Seleção de Mapas OpenStreetMap (OSM)",
+        "lbl_select_map": "Filtrar:",
+        "filter_placeholder": "Filtrar mapas (ex.: Portugal, Galiza, Açores)...",
+        "btn_clear_filter": "✕",
+        "btn_clear_sel": "Limpar Seleção",
+        "sel_none": "Nenhuma região selecionada.",
+        "sel_summary": "Selecionado: {names} ({cached} em cache, {missing} por transferir)",
+        "cache_hit_badge": "⚡ Fleet Cache HIT — empacotamento rápido!",
+        "frame_opts": "3. Opções e Extras do Mapa",
+        "opt_ev": "Postos EV (<1 min)",
+        "opt_poi": "POIs (~1 min)",
+        "opt_frway": "Saídas Autoestrada (<1 min)",
+        "opt_zcode": "Códigos Postais (<1 min)",
+        "lbl_buildings": "Edifícios (zoom máx.):",
+        "buildings_hint": "off  |  cities (~2 min, recomendado)  |  full (~2 min)",
+        "opt_all_drivable": "Todas as estradas transitáveis (terra, parques e privadas)",
+        "opt_use_cache": "Reutilizar cache de compilação (modo frota)",
+        "cache_empty": "Cache: vazia",
+        "cache_info": "Cache: {cnt} compilação(ões), {size}",
+        "btn_clear_cache": "Limpar Cache",
+        "frame_prog": "4. Progresso e Registo de Atividade",
+        "btn_open_out": "Abrir Pasta",
+        "btn_open_log": "Abrir Log",
+        "btn_clear_log": "Limpar",
+        "status_ready": "Pronto",
+        "btn_cancel": "Cancelar",
+        "btn_download": "Transferir",
+        "btn_patch": "Gerar Imagem SD",
+        "eula_title": "Licença, Dados de Mapa e Aviso de Segurança",
+        "eula_check": "Li e aceito os termos da licença e o aviso de segurança automóvel.",
+        "eula_accept": "Aceitar e Continuar",
+        "eula_decline": "Recusar e Sair",
+        "eula_close": "Fechar",
+        "about_title": "Sobre OSM2Leaf QY8 Map Builder",
+        "about_body": (
+            "OSM2Leaf QY8 Map Builder v{ver}\n\n"
+            "Construtor comunitário de mapas para rádios Clarion QY8xxx\n"
+            "(Nissan Leaf ZE1 / AZE0 recente / e-NV200, X08-03-00 / CLA-NAVI06-01).\n\n"
+            "Software: GPL-3.0-or-later\n"
+            "Dados do mapa: © OpenStreetMap contributors (ODbL-1.0)\n"
+            "Extratos: Geofabrik GmbH\n"
+            "Motores: osm2clarion & Rust qy8-extras\n\n"
+            "Projeto: https://github.com/drrcastro/OSM2Leaf"
+        ),
+        "dlg_no_map_title": "Nenhum mapa selecionado",
+        "dlg_no_map_body": "Selecione primeiro pelo menos um país ou região.",
+        "dlg_no_ref_title": "Falta imagem de referência",
+        "dlg_no_ref_body": "Selecione primeiro o ficheiro .img de referência do SD QY8.",
+        "dlg_ref_err_title": "Não foi possível ler a imagem de referência",
+        "dlg_missing_data_title": "Dados base em falta na imagem de referência",
+        "dlg_compact_title": "Imagem de referência compacta detetada",
+        "dlg_compact_body": (
+            "A imagem selecionada contém apenas {tiles} tile(s) de mapa "
+            "(provavelmente uma imagem já compactada em vez do backup completo de 52 tiles).\n\n"
+            "Para atualizar outro país ou região, recomenda-se usar o backup completo original.\n\n"
+            "Continuar mesmo assim?"
+        ),
+        "dlg_sub_title": "Atualização parcial de país selecionada",
+        "dlg_sub_body": (
+            "Sub-região(ões) selecionada(s):\n{summary}\n\n"
+            "Apenas as tiles que cobrem a sub-região serão recompiladas.\n"
+            "As restantes tiles e registos de pesquisa do país são preservados.\n"
+            "Nota: estradas de áreas vizinhas dentro da tile de fronteira podem ter lacunas.\n\n"
+            "Continuar?"
+        ),
+        "dlg_space_title": "Pouco espaço em disco",
+        "dlg_space_body": (
+            "Recomenda-se pelo menos {need:.1f} GiB livres para compilar os mapas.\n\n"
+            "Espaço livre no destino: {out_free}\n"
+            "Espaço livre em temp:    {tmp_free}\n\n"
+            "Continuar mesmo assim?"
+        ),
+        "dlg_dl_title": "Transferência necessária",
+        "dlg_dl_body": "Transferir {cnt} extrato(s) OSM em falta ({names}) antes de gerar a imagem?",
+        "dlg_save_title": "Guardar imagem SD QY8 atualizada",
+        "dlg_bad_out_title": "Caminho de destino inválido",
+        "dlg_cache_empty_title": "Cache vazia",
+        "dlg_cache_empty_body": "Não existem compilações em cache para limpar.",
+        "dlg_cache_clear_title": "Limpar cache",
+        "dlg_cache_clear_body": (
+            "Apagar {cnt} compilação(ões) em cache ({size})?\n"
+            "Os ficheiros OSM .pbf transferidos serão mantidos."
+        ),
+        "dlg_no_log_title": "Sem ficheiro de log",
+        "dlg_no_log_body": "Ainda não existe nenhum log em:\n{path}",
+        "dlg_open_log_err": "Não foi possível abrir o log",
+        "dlg_done_title": "Imagem concluída",
+        "dlg_done_body": "Criado com sucesso:\n{path}\n\nTamanho: {size}\nTempo: {elapsed}\n\nAbrir a pasta de destino agora?",
+        "status_dl_done": "Pronto — {cnt} extrato(s) transferido(s)",
+        "status_dl_cancel": "Transferência cancelada",
+        "status_dl_err": "Erro na transferência: {err}",
+        "status_patch_cancel": "Compilação cancelada",
+        "status_patch_err": "Erro na compilação: {err}",
+        "status_cancelling": "A cancelar...",
+        "status_cache_cleared": "Cache de frota limpa ({size} libertados)",
+        "status_ready_ref": "Pronto — {label} ({size})",
+    },
+}
+
+
+def detect_default_language() -> str:
+    try:
+        loc = locale.getlocale()[0] or ""
+    except Exception:
+        loc = ""
+    return "pt" if loc.lower().startswith("pt") else "en"
+
+
+def tr(lang: str, key: str, **kwargs) -> str:
+    table = UI_STRINGS.get(lang) or UI_STRINGS["en"]
+    template = table.get(key) or UI_STRINGS["en"].get(key, key)
+    return template.format(**kwargs) if kwargs else template
+
+
+def load_eula_text() -> str:
+    p = resource_path("installer", "EULA.txt")
+    try:
+        if p.is_file():
+            return p.read_text(encoding="utf-8")
+    except OSError:
+        pass
+    return _FALLBACK_EULA_TEXT
+
+
+def _default_settings() -> dict:
+    return {
+        "language": detect_default_language(),
+        "last_ref_img": "",
+        "last_out_dir": "",
+        "opt_ev": True,
+        "opt_poi": True,
+        "opt_frway": True,
+        "opt_zcode": True,
+        "opt_house": "cities",
+        "opt_all_drivable": True,
+        "opt_use_cache": True,
+        "eula_accepted_version": 0,
+        "window_geometry": "940x760",
+    }
+
+
+def load_settings(cache_dir: Path) -> dict:
+    """Load persisted UI settings from ``cache_dir/settings.json`` with safe defaults."""
+    defaults = _default_settings()
+    path = Path(cache_dir) / "settings.json"
+    if not path.is_file():
+        return defaults
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return defaults
+    except Exception:
+        return defaults
+    out = dict(defaults)
+    for k, dv in defaults.items():
+        if k in raw and isinstance(raw[k], type(dv)):
+            out[k] = raw[k]
+    if out["language"] not in UI_STRINGS:
+        out["language"] = "en"
+    if out["opt_house"] not in ("off", "cities", "full"):
+        out["opt_house"] = "cities"
+    return out
+
+
+def save_settings(cache_dir: Path, data: dict) -> Path:
+    """Atomically write UI settings to ``cache_dir/settings.json``."""
+    cdir = Path(cache_dir)
+    cdir.mkdir(parents=True, exist_ok=True)
+    target = cdir / "settings.json"
+    tmp = target.with_name(f".settings.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, target)
+    return target
+
+
+def check_free_space(
+    out_dir: Path,
+    temp_dir: Path | None = None,
+    *,
+    min_gb: float = MIN_FREE_GB,
+) -> tuple[bool, int, int]:
+    """Return ``(ok, out_free_bytes, temp_free_bytes)`` for build pre-flight check."""
+    def _nearest_existing(p: Path) -> Path:
+        cur = p.resolve()
+        while not cur.exists() and cur != cur.parent:
+            cur = cur.parent
+        return cur
+
+    tdir = temp_dir or Path(tempfile.gettempdir())
+    out_free = shutil.disk_usage(_nearest_existing(Path(out_dir))).free
+    tmp_free = shutil.disk_usage(_nearest_existing(Path(tdir))).free
+    need = int(min_gb * (1024 ** 3))
+    return (out_free >= need and tmp_free >= need), out_free, tmp_free
+
+
+def suggest_output_filename(targets: list[RegionNode]) -> str:
+    """Build a friendly default output image name from selected targets."""
+    if not targets:
+        return "qy8_updated.img"
+    slugs: list[str] = []
+    for n in targets[:3]:
+        s = re.sub(r"[^a-z0-9]+", "_", _normalize_text(n.name)).strip("_")
+        if s and s not in slugs:
+            slugs.append(s)
+    if len(targets) > 3:
+        slugs.append(f"plus{len(targets) - 3}")
+    return f"qy8_{'_'.join(slugs) or 'updated'}.img"
+
+
+def reveal_in_file_manager(path: Path) -> None:
+    """Open the file manager highlighting ``path`` (or its parent directory)."""
+    p = Path(path)
+    if os.name == "nt":
+        if p.is_file():
+            subprocess.Popen(["explorer", f"/select,{p}"], **_win_no_window_kwargs())
+        else:
+            os.startfile(str(p.parent if not p.is_dir() else p))  # type: ignore[attr-defined]
+    else:
+        target = p.parent if p.is_file() else p
+        subprocess.Popen(["xdg-open", str(target)], **_win_no_window_kwargs())
+
+
+def _fmt_elapsed(seconds: float) -> str:
+    total = max(0, int(seconds))
+    mins, secs = divmod(total, 60)
+    hrs, mins = divmod(mins, 60)
+    if hrs:
+        return f"{hrs:d}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
 
 GEOFABRIK_INDEX_URL = "https://download.geofabrik.de/index-v1-nogeom.json"
 GEOFABRIK_BASE_URL = "https://download.geofabrik.de"
@@ -2210,7 +2581,7 @@ def run_patch_pipeline(
 
 
 # ---------------------------------------------------------------------------
-# Minimalist native Tk GUI (strictly matching mockup)
+# Branded native Tk GUI (bilingual EN/PT, settings persistence, EULA & UX)
 # ---------------------------------------------------------------------------
 
 def _run_gui() -> int:
@@ -2226,9 +2597,17 @@ def _run_gui() -> int:
     class MapBuilderApp:
         def __init__(self, root: tk.Tk):
             self.root = root
-            self.root.title("OSM2Leaf — Image & OSM Map Selector")
-            self.root.geometry("900x680")
-            self.root.minsize(740, 560)
+            self.cache_dir = default_cache_dir()
+            self.settings = load_settings(self.cache_dir)
+            self.lang: str = self.settings["language"]
+
+            self.root.title(self._t("win_title"))
+            geom = self.settings.get("window_geometry") or "940x760"
+            try:
+                self.root.geometry(geom)
+            except Exception:
+                self.root.geometry("940x760")
+            self.root.minsize(780, 620)
 
             style = ttk.Style(root)
             for candidate in ("vista", "xpnative", "clam"):
@@ -2236,7 +2615,10 @@ def _run_gui() -> int:
                     style.theme_use(candidate)
                     break
 
-            self.cache_dir = default_cache_dir()
+            self._icon_photo: tk.PhotoImage | None = None
+            self._header_logo: tk.PhotoImage | None = None
+            self._load_icons()
+
             self.catalog = build_fallback_catalog()
             self.selection = SelectionState(self.catalog)
             self.dropdown_open = True
@@ -2244,59 +2626,173 @@ def _run_gui() -> int:
             self.busy = False
             self.cancel_event = threading.Event()
             self.proc_holder: list = []
+            self.last_output_path: Path | None = None
+            self._job_start_time: float | None = None
+            self._timer_after_id: str | None = None
 
             self.ref_path_var = tk.StringVar()
+            self.ref_badge_var = tk.StringVar(value=self._t("ref_none"))
             self.filter_var = tk.StringVar()
-            self.status_var = tk.StringVar(value="Ready")
+            self.sel_summary_var = tk.StringVar(value=self._t("sel_none"))
+            self.cache_hit_var = tk.StringVar(value="")
+            self.status_var = tk.StringVar(value=self._t("status_ready"))
             self.progress_var = tk.DoubleVar(value=0.0)
             self.pct_var = tk.StringVar(value="0%")
-            self.opt_ev = tk.BooleanVar(value=True)
-            self.opt_poi = tk.BooleanVar(value=True)
-            self.opt_frway = tk.BooleanVar(value=True)
-            self.opt_zcode = tk.BooleanVar(value=True)
-            self.opt_house = tk.StringVar(value="cities")
-            self.opt_all_drivable = tk.BooleanVar(value=True)
-            self.opt_use_cache = tk.BooleanVar(value=True)
-            self.cache_label_var = tk.StringVar(value="Cache: empty")
+            self.elapsed_var = tk.StringVar(value="00:00")
+            self.lang_var = tk.StringVar(value=self.lang.upper())
+            self.opt_ev = tk.BooleanVar(value=bool(self.settings["opt_ev"]))
+            self.opt_poi = tk.BooleanVar(value=bool(self.settings["opt_poi"]))
+            self.opt_frway = tk.BooleanVar(value=bool(self.settings["opt_frway"]))
+            self.opt_zcode = tk.BooleanVar(value=bool(self.settings["opt_zcode"]))
+            self.opt_house = tk.StringVar(value=str(self.settings["opt_house"]))
+            self.opt_all_drivable = tk.BooleanVar(value=bool(self.settings["opt_all_drivable"]))
+            self.opt_use_cache = tk.BooleanVar(value=bool(self.settings["opt_use_cache"]))
+            self.cache_label_var = tk.StringVar(value=self._t("cache_empty"))
             self._filter_placeholder_active = True
             self._last_log_was_dl_pct = False
+            self._installed_backend_cache: dict | None = None
+            self._installed_backend_probed = False
+
+            for var in (
+                self.opt_ev, self.opt_poi, self.opt_frway, self.opt_zcode,
+                self.opt_house, self.opt_all_drivable, self.opt_use_cache,
+            ):
+                var.trace_add("write", lambda *_: self._on_option_changed())
 
             self._build_ui()
             self._populate_tree()
             self._refresh_cache_label()
+            self._update_selection_summary()
             self._start_catalog_refresh()
+
+            # Auto-load last reference SD image if it still exists.
+            last_ref = self.settings.get("last_ref_img") or ""
+            if last_ref and Path(last_ref).is_file():
+                self.ref_path_var.set(last_ref)
+                self._inspect_ref_async(Path(last_ref))
+
+            # Show first-run EULA & automotive safety notice until accepted.
+            if int(self.settings.get("eula_accepted_version", 0)) < EULA_VERSION:
+                self.root.after(80, lambda: self._show_eula_dialog(require_accept=True))
+
+        def _t(self, key: str, **kwargs) -> str:
+            return tr(self.lang, key, **kwargs)
+
+        def _load_icons(self) -> None:
+            ico = resource_path("assets", "osm2leaf.ico")
+            png = resource_path("assets", "osm2leaf.png")
+            if os.name == "nt" and ico.is_file():
+                try:
+                    self.root.iconbitmap(str(ico))
+                except Exception:
+                    pass
+            if png.is_file():
+                try:
+                    self._icon_photo = tk.PhotoImage(file=str(png))
+                    self.root.iconphoto(True, self._icon_photo)
+                    self._header_logo = self._icon_photo.subsample(3, 3)
+                except Exception:
+                    self._icon_photo = None
+                    self._header_logo = None
+
+        def _current_settings(self) -> dict:
+            return {
+                "language": self.lang,
+                "last_ref_img": self.ref_path_var.get().strip(),
+                "last_out_dir": self.settings.get("last_out_dir", ""),
+                "opt_ev": bool(self.opt_ev.get()),
+                "opt_poi": bool(self.opt_poi.get()),
+                "opt_frway": bool(self.opt_frway.get()),
+                "opt_zcode": bool(self.opt_zcode.get()),
+                "opt_house": self.opt_house.get(),
+                "opt_all_drivable": bool(self.opt_all_drivable.get()),
+                "opt_use_cache": bool(self.opt_use_cache.get()),
+                "eula_accepted_version": int(self.settings.get("eula_accepted_version", 0)),
+                "window_geometry": self.root.geometry() if self.root.winfo_exists() else self.settings.get("window_geometry", "940x760"),
+            }
+
+        def _persist_settings(self) -> None:
+            self.settings = self._current_settings()
+            try:
+                save_settings(self.cache_dir, self.settings)
+            except OSError:
+                pass
 
         def _build_ui(self) -> None:
             outer = ttk.Frame(self.root, padding=10)
             outer.pack(fill=tk.BOTH, expand=True)
 
+            # 0. Branded header bar
+            header = ttk.Frame(outer, padding=(2, 0, 2, 8))
+            header.pack(fill=tk.X)
+            if self._header_logo is not None:
+                ttk.Label(header, image=self._header_logo).pack(side=tk.LEFT, padx=(0, 10))
+            title_box = ttk.Frame(header)
+            title_box.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            title_font = ("Segoe UI", 13, "bold") if os.name == "nt" else ("TkDefaultFont", 13, "bold")
+            sub_font = ("Segoe UI", 8) if os.name == "nt" else ("TkDefaultFont", 8)
+            ttk.Label(title_box, text=self._t("win_title"), font=title_font).pack(anchor=tk.W)
+            self.subtitle_lbl = ttk.Label(
+                title_box, text=self._t("subtitle", ver=APP_VERSION), font=sub_font, foreground="#4c5d63"
+            )
+            self.subtitle_lbl.pack(anchor=tk.W)
+
+            hdr_btns = ttk.Frame(header)
+            hdr_btns.pack(side=tk.RIGHT)
+            lang_cb = ttk.Combobox(
+                hdr_btns, textvariable=self.lang_var, values=("EN", "PT"), state="readonly", width=4
+            )
+            lang_cb.pack(side=tk.LEFT, padx=(0, 6))
+            lang_cb.bind("<<ComboboxSelected>>", self._on_lang_change)
+            self.eula_btn = ttk.Button(
+                hdr_btns, text=self._t("btn_eula"), command=lambda: self._show_eula_dialog(require_accept=False)
+            )
+            self.eula_btn.pack(side=tk.LEFT, padx=(0, 6))
+            self.about_btn = ttk.Button(hdr_btns, text=self._t("btn_about"), command=self._show_about_dialog)
+            self.about_btn.pack(side=tk.LEFT)
+
             # 1. Reference Image
-            ref_frame = ttk.LabelFrame(outer, text="Reference Image", padding=10)
-            ref_frame.pack(fill=tk.X, pady=(0, 8))
-            ttk.Label(ref_frame, text="Image path:").pack(side=tk.LEFT, padx=(0, 8))
-            self.ref_entry = ttk.Entry(ref_frame, textvariable=self.ref_path_var)
+            self.ref_frame = ttk.LabelFrame(outer, text=self._t("frame_ref"), padding=10)
+            self.ref_frame.pack(fill=tk.X, pady=(0, 8))
+            ref_top = ttk.Frame(self.ref_frame)
+            ref_top.pack(fill=tk.X)
+            self.ref_path_lbl = ttk.Label(ref_top, text=self._t("lbl_img_path"))
+            self.ref_path_lbl.pack(side=tk.LEFT, padx=(0, 8))
+            self.ref_entry = ttk.Entry(ref_top, textvariable=self.ref_path_var)
             self.ref_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
-            self.browse_btn = ttk.Button(ref_frame, text="Browse...", command=self._on_browse)
+            self.browse_btn = ttk.Button(ref_top, text=self._t("btn_browse"), command=self._on_browse)
             self.browse_btn.pack(side=tk.LEFT)
+            self.ref_badge_lbl = ttk.Label(
+                self.ref_frame, textvariable=self.ref_badge_var, foreground="#4c5d63"
+            )
+            self.ref_badge_lbl.pack(anchor=tk.W, pady=(5, 0))
 
             # 2. OpenStreetMap (OSM) Map
-            map_frame = ttk.LabelFrame(outer, text="OpenStreetMap (OSM) Map", padding=10)
-            map_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+            self.map_frame = ttk.LabelFrame(outer, text=self._t("frame_map"), padding=10)
+            self.map_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
 
-            filter_row = ttk.Frame(map_frame)
-            filter_row.pack(fill=tk.X, pady=(0, 2))
-            ttk.Label(filter_row, text="Select OSM Map:").pack(side=tk.LEFT, padx=(0, 8))
+            filter_row = ttk.Frame(self.map_frame)
+            filter_row.pack(fill=tk.X, pady=(0, 4))
+            self.sel_map_lbl = ttk.Label(filter_row, text=self._t("lbl_select_map"))
+            self.sel_map_lbl.pack(side=tk.LEFT, padx=(0, 8))
             self.filter_entry = ttk.Entry(filter_row, textvariable=self.filter_var)
             self.filter_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            self.filter_entry.insert(0, "Filter maps...")
+            self.filter_entry.insert(0, self._t("filter_placeholder"))
             self.filter_entry.bind("<FocusIn>", self._on_filter_focus_in)
             self.filter_entry.bind("<FocusOut>", self._on_filter_focus_out)
             self.filter_var.trace_add("write", lambda *_: self._on_filter_change())
 
+            ttk.Button(
+                filter_row, text=self._t("btn_clear_filter"), width=3, command=self._on_clear_filter
+            ).pack(side=tk.LEFT, padx=(4, 0))
+            self.clear_sel_btn = ttk.Button(
+                filter_row, text=self._t("btn_clear_sel"), command=self._on_clear_selection
+            )
+            self.clear_sel_btn.pack(side=tk.LEFT, padx=(4, 0))
             self.toggle_btn = ttk.Button(filter_row, text="▲", width=3, command=self._toggle_dropdown)
             self.toggle_btn.pack(side=tk.LEFT, padx=(4, 0))
 
-            self.tree_container = ttk.Frame(map_frame, borderwidth=1, relief=tk.SOLID)
+            self.tree_container = ttk.Frame(self.map_frame, borderwidth=1, relief=tk.SOLID)
             self.tree_container.pack(fill=tk.BOTH, expand=True)
 
             self.tree = ttk.Treeview(self.tree_container, show="tree", selectmode="browse")
@@ -2308,19 +2804,35 @@ def _run_gui() -> int:
             self.tree.bind("<Button-1>", self._on_tree_click)
             self.tree.bind("<space>", self._on_tree_space)
 
-            # 2b. Selectable Map Options & Extras
-            extras_frame = ttk.LabelFrame(outer, text="Map Options & Extras", padding=8)
-            extras_frame.pack(fill=tk.X, pady=(0, 8))
-            checks_row = ttk.Frame(extras_frame)
-            checks_row.pack(fill=tk.X, pady=(0, 4))
-            ttk.Checkbutton(checks_row, text="EV Chargers (<1 min)", variable=self.opt_ev).pack(side=tk.LEFT, padx=(0, 12))
-            ttk.Checkbutton(checks_row, text="POIs (~1 min)", variable=self.opt_poi).pack(side=tk.LEFT, padx=(0, 12))
-            ttk.Checkbutton(checks_row, text="Motorway Exits (<1 min)", variable=self.opt_frway).pack(side=tk.LEFT, padx=(0, 12))
-            ttk.Checkbutton(checks_row, text="Postcodes (<1 min)", variable=self.opt_zcode).pack(side=tk.LEFT)
+            summary_row = ttk.Frame(self.map_frame)
+            summary_row.pack(fill=tk.X, pady=(5, 0))
+            self.sel_summary_lbl = ttk.Label(
+                summary_row, textvariable=self.sel_summary_var, foreground="#2c3e44"
+            )
+            self.sel_summary_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            self.cache_hit_lbl = ttk.Label(
+                summary_row, textvariable=self.cache_hit_var, foreground="#156c2f"
+            )
+            self.cache_hit_lbl.pack(side=tk.RIGHT)
 
-            house_row = ttk.Frame(extras_frame)
+            # 3. Selectable Map Options & Extras
+            self.extras_frame = ttk.LabelFrame(outer, text=self._t("frame_opts"), padding=8)
+            self.extras_frame.pack(fill=tk.X, pady=(0, 8))
+            checks_row = ttk.Frame(self.extras_frame)
+            checks_row.pack(fill=tk.X, pady=(0, 4))
+            self.chk_ev = ttk.Checkbutton(checks_row, text=self._t("opt_ev"), variable=self.opt_ev)
+            self.chk_ev.pack(side=tk.LEFT, padx=(0, 12))
+            self.chk_poi = ttk.Checkbutton(checks_row, text=self._t("opt_poi"), variable=self.opt_poi)
+            self.chk_poi.pack(side=tk.LEFT, padx=(0, 12))
+            self.chk_frway = ttk.Checkbutton(checks_row, text=self._t("opt_frway"), variable=self.opt_frway)
+            self.chk_frway.pack(side=tk.LEFT, padx=(0, 12))
+            self.chk_zcode = ttk.Checkbutton(checks_row, text=self._t("opt_zcode"), variable=self.opt_zcode)
+            self.chk_zcode.pack(side=tk.LEFT)
+
+            house_row = ttk.Frame(self.extras_frame)
             house_row.pack(fill=tk.X, pady=(0, 4))
-            ttk.Label(house_row, text="Buildings (max zoom):").pack(side=tk.LEFT, padx=(0, 8))
+            self.lbl_buildings = ttk.Label(house_row, text=self._t("lbl_buildings"))
+            self.lbl_buildings.pack(side=tk.LEFT, padx=(0, 8))
             house_combo = ttk.Combobox(
                 house_row,
                 textvariable=self.opt_house,
@@ -2329,75 +2841,212 @@ def _run_gui() -> int:
                 width=12,
             )
             house_combo.pack(side=tk.LEFT, padx=(0, 8))
-            ttk.Label(house_row, text="off | cities (~2 min, recommended) | full country (~2 min)").pack(side=tk.LEFT)
+            self.lbl_buildings_hint = ttk.Label(
+                house_row, text=self._t("buildings_hint"), foreground="#4c5d63"
+            )
+            self.lbl_buildings_hint.pack(side=tk.LEFT)
 
-            fleet_row = ttk.Frame(extras_frame)
+            fleet_row = ttk.Frame(self.extras_frame)
             fleet_row.pack(fill=tk.X)
-            ttk.Checkbutton(
-                fleet_row,
-                text="All drivable roads (tracks, parking & private)",
-                variable=self.opt_all_drivable,
-            ).pack(side=tk.LEFT, padx=(0, 14))
-            ttk.Checkbutton(
-                fleet_row,
-                text="Reuse build cache (fleet mode)",
-                variable=self.opt_use_cache,
-            ).pack(side=tk.LEFT, padx=(0, 8))
+            self.chk_all_drivable = ttk.Checkbutton(
+                fleet_row, text=self._t("opt_all_drivable"), variable=self.opt_all_drivable
+            )
+            self.chk_all_drivable.pack(side=tk.LEFT, padx=(0, 14))
+            self.chk_use_cache = ttk.Checkbutton(
+                fleet_row, text=self._t("opt_use_cache"), variable=self.opt_use_cache
+            )
+            self.chk_use_cache.pack(side=tk.LEFT, padx=(0, 8))
             self.clear_cache_btn = ttk.Button(
-                fleet_row,
-                text="Clear Cache",
-                command=self._on_clear_cache,
-                width=11,
+                fleet_row, text=self._t("btn_clear_cache"), command=self._on_clear_cache, width=13
             )
             self.clear_cache_btn.pack(side=tk.RIGHT)
             ttk.Label(fleet_row, textvariable=self.cache_label_var).pack(side=tk.RIGHT, padx=(0, 8))
 
-            # 2c. Progress bar & live activity log
-            prog_frame = ttk.LabelFrame(outer, text="Progress & Log", padding=8)
-            prog_frame.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
+            # 4. Progress bar & live activity log
+            self.prog_frame = ttk.LabelFrame(outer, text=self._t("frame_prog"), padding=8)
+            self.prog_frame.pack(fill=tk.BOTH, expand=False, pady=(0, 8))
 
-            prog_top = ttk.Frame(prog_frame)
+            prog_top = ttk.Frame(self.prog_frame)
             prog_top.pack(fill=tk.X, pady=(0, 6))
             self.progressbar = ttk.Progressbar(
-                prog_top,
-                mode="determinate",
-                maximum=100,
-                variable=self.progress_var,
+                prog_top, mode="determinate", maximum=100, variable=self.progress_var
             )
             self.progressbar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
-            ttk.Label(prog_top, textvariable=self.pct_var, width=5, anchor=tk.E).pack(side=tk.LEFT, padx=(0, 8))
-            ttk.Button(prog_top, text="Open Log", command=self._on_open_log, width=9).pack(side=tk.LEFT, padx=(0, 4))
-            ttk.Button(prog_top, text="Clear", command=self._on_clear_log, width=7).pack(side=tk.LEFT)
+            ttk.Label(prog_top, textvariable=self.pct_var, width=5, anchor=tk.E).pack(side=tk.LEFT, padx=(0, 6))
+            ttk.Label(prog_top, textvariable=self.elapsed_var, width=8, anchor=tk.E, foreground="#4c5d63").pack(
+                side=tk.LEFT, padx=(0, 8)
+            )
+            self.open_out_btn = ttk.Button(
+                prog_top, text=self._t("btn_open_out"), command=self._on_open_output, state=tk.DISABLED, width=11
+            )
+            self.open_out_btn.pack(side=tk.LEFT, padx=(0, 4))
+            self.open_log_btn = ttk.Button(
+                prog_top, text=self._t("btn_open_log"), command=self._on_open_log, width=9
+            )
+            self.open_log_btn.pack(side=tk.LEFT, padx=(0, 4))
+            self.clear_log_btn = ttk.Button(
+                prog_top, text=self._t("btn_clear_log"), command=self._on_clear_log, width=7
+            )
+            self.clear_log_btn.pack(side=tk.LEFT)
 
-            log_box = ttk.Frame(prog_frame, borderwidth=1, relief=tk.SOLID)
+            log_box = ttk.Frame(self.prog_frame, borderwidth=1, relief=tk.SOLID)
             log_box.pack(fill=tk.BOTH, expand=True)
             log_font = ("Consolas", 9) if os.name == "nt" else ("TkFixedFont", 9)
             self.log_text = tk.Text(
-                log_box,
-                height=7,
-                wrap=tk.WORD,
-                font=log_font,
-                state=tk.DISABLED,
+                log_box, height=7, wrap=tk.WORD, font=log_font, state=tk.DISABLED
             )
             log_scroll = ttk.Scrollbar(log_box, orient=tk.VERTICAL, command=self.log_text.yview)
             self.log_text.configure(yscrollcommand=log_scroll.set)
             self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
             log_scroll.pack(side=tk.RIGHT, fill=tk.Y)
 
-            # 3. Bottom status bar + buttons (Cancel, Download, Patch)
+            # 5. Bottom status bar + action buttons
             bottom = ttk.Frame(outer)
             bottom.pack(fill=tk.X)
             ttk.Label(bottom, textvariable=self.status_var, anchor=tk.W).pack(
                 side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 8)
             )
-            self.patch_btn = ttk.Button(bottom, text="Patch", command=self._on_patch, width=11)
+            self.patch_btn = ttk.Button(bottom, text=self._t("btn_patch"), command=self._on_patch, width=16)
             self.patch_btn.pack(side=tk.RIGHT, padx=(6, 0))
-            self.download_btn = ttk.Button(bottom, text="Download", command=self._on_download, width=11)
+            self.download_btn = ttk.Button(bottom, text=self._t("btn_download"), command=self._on_download, width=11)
             self.download_btn.pack(side=tk.RIGHT, padx=(6, 0))
-            self.cancel_btn = ttk.Button(bottom, text="Cancel", command=self._on_cancel, width=11)
+            self.cancel_btn = ttk.Button(bottom, text=self._t("btn_cancel"), command=self._on_cancel, width=11)
             self.cancel_btn.pack(side=tk.RIGHT)
 
             self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        def _apply_language(self) -> None:
+            self.subtitle_lbl.configure(text=self._t("subtitle", ver=APP_VERSION))
+            self.eula_btn.configure(text=self._t("btn_eula"))
+            self.about_btn.configure(text=self._t("btn_about"))
+            self.ref_frame.configure(text=self._t("frame_ref"))
+            self.ref_path_lbl.configure(text=self._t("lbl_img_path"))
+            self.browse_btn.configure(text=self._t("btn_browse"))
+            self.map_frame.configure(text=self._t("frame_map"))
+            self.sel_map_lbl.configure(text=self._t("lbl_select_map"))
+            self.clear_sel_btn.configure(text=self._t("btn_clear_sel"))
+            if self._filter_placeholder_active:
+                self.filter_entry.delete(0, tk.END)
+                self.filter_entry.insert(0, self._t("filter_placeholder"))
+            self.extras_frame.configure(text=self._t("frame_opts"))
+            self.chk_ev.configure(text=self._t("opt_ev"))
+            self.chk_poi.configure(text=self._t("opt_poi"))
+            self.chk_frway.configure(text=self._t("opt_frway"))
+            self.chk_zcode.configure(text=self._t("opt_zcode"))
+            self.lbl_buildings.configure(text=self._t("lbl_buildings"))
+            self.lbl_buildings_hint.configure(text=self._t("buildings_hint"))
+            self.chk_all_drivable.configure(text=self._t("opt_all_drivable"))
+            self.chk_use_cache.configure(text=self._t("opt_use_cache"))
+            self.clear_cache_btn.configure(text=self._t("btn_clear_cache"))
+            self.prog_frame.configure(text=self._t("frame_prog"))
+            self.open_out_btn.configure(text=self._t("btn_open_out"))
+            self.open_log_btn.configure(text=self._t("btn_open_log"))
+            self.clear_log_btn.configure(text=self._t("btn_clear_log"))
+            self.patch_btn.configure(text=self._t("btn_patch"))
+            self.download_btn.configure(text=self._t("btn_download"))
+            self.cancel_btn.configure(text=self._t("btn_cancel"))
+            if not self.busy:
+                self.status_var.set(self._t("status_ready"))
+            if self.ref_info is None and not self.ref_path_var.get().strip():
+                self.ref_badge_var.set(self._t("ref_none"))
+            elif self.ref_info is not None:
+                self._update_ref_badge(self.ref_info)
+            self._refresh_cache_label()
+            self._update_selection_summary()
+
+        def _on_lang_change(self, _event=None) -> None:
+            new_lang = self.lang_var.get().strip().lower()
+            if new_lang in UI_STRINGS and new_lang != self.lang:
+                self.lang = new_lang
+                self._apply_language()
+                self._persist_settings()
+
+        def _on_option_changed(self) -> None:
+            self._update_selection_summary()
+            self._persist_settings()
+
+        def _show_eula_dialog(self, *, require_accept: bool) -> None:
+            dlg = tk.Toplevel(self.root)
+            dlg.title(self._t("eula_title"))
+            dlg.geometry("660x480")
+            dlg.minsize(520, 380)
+            dlg.transient(self.root)
+            dlg.grab_set()
+            if self._icon_photo is not None:
+                try:
+                    dlg.iconphoto(False, self._icon_photo)
+                except Exception:
+                    pass
+
+            body = ttk.Frame(dlg, padding=12)
+            body.pack(fill=tk.BOTH, expand=True)
+
+            hdr = ttk.Frame(body)
+            hdr.pack(fill=tk.X, pady=(0, 8))
+            if self._header_logo is not None:
+                ttk.Label(hdr, image=self._header_logo).pack(side=tk.LEFT, padx=(0, 10))
+            title_font = ("Segoe UI", 11, "bold") if os.name == "nt" else ("TkDefaultFont", 11, "bold")
+            ttk.Label(hdr, text=self._t("eula_title"), font=title_font).pack(side=tk.LEFT)
+
+            txt_frame = ttk.Frame(body, borderwidth=1, relief=tk.SOLID)
+            txt_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+            log_font = ("Consolas", 9) if os.name == "nt" else ("TkFixedFont", 9)
+            txt = tk.Text(txt_frame, wrap=tk.WORD, font=log_font, padx=8, pady=8)
+            sc = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=txt.yview)
+            txt.configure(yscrollcommand=sc.set)
+            txt.insert("1.0", load_eula_text())
+            txt.configure(state=tk.DISABLED)
+            txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            sc.pack(side=tk.RIGHT, fill=tk.Y)
+
+            btns = ttk.Frame(body)
+            btns.pack(fill=tk.X)
+            if require_accept:
+                accepted = tk.BooleanVar(value=False)
+
+                def _on_accept() -> None:
+                    self.settings["eula_accepted_version"] = EULA_VERSION
+                    self._persist_settings()
+                    dlg.destroy()
+
+                def _on_decline() -> None:
+                    dlg.destroy()
+                    self._on_close()
+
+                accept_btn = ttk.Button(
+                    btns, text=self._t("eula_accept"), command=_on_accept, state=tk.DISABLED
+                )
+                ttk.Checkbutton(
+                    body,
+                    text=self._t("eula_check"),
+                    variable=accepted,
+                    command=lambda: accept_btn.configure(
+                        state=tk.NORMAL if accepted.get() else tk.DISABLED
+                    ),
+                ).pack(anchor=tk.W, before=btns, pady=(0, 8))
+                accept_btn.pack(side=tk.RIGHT, padx=(6, 0))
+                ttk.Button(btns, text=self._t("eula_decline"), command=_on_decline).pack(side=tk.RIGHT)
+                dlg.protocol("WM_DELETE_WINDOW", _on_decline)
+            else:
+                ttk.Button(btns, text=self._t("eula_close"), command=dlg.destroy).pack(side=tk.RIGHT)
+                dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+
+        def _show_about_dialog(self) -> None:
+            dlg = tk.Toplevel(self.root)
+            dlg.title(self._t("about_title"))
+            dlg.resizable(False, False)
+            dlg.transient(self.root)
+            dlg.grab_set()
+            body = ttk.Frame(dlg, padding=16)
+            body.pack(fill=tk.BOTH, expand=True)
+            if self._icon_photo is not None:
+                ttk.Label(body, image=self._icon_photo).pack(pady=(0, 8))
+            ttk.Label(
+                body,
+                text=self._t("about_body", ver=APP_VERSION),
+                justify=tk.CENTER,
+            ).pack(pady=(0, 12))
+            ttk.Button(body, text=self._t("eula_close"), command=dlg.destroy).pack()
 
         def _append_log(self, text: str) -> None:
             is_dl_pct = bool(re.match(r"^\[\d+/\d+\] Downloading .+: \d+\.\d+%", text))
@@ -2425,19 +3074,50 @@ def _run_gui() -> int:
                 self.pct_var.set(f"{int(round(clamped))}%")
             self.root.after(0, _apply)
 
+        def _start_elapsed_timer(self) -> None:
+            self._job_start_time = time.monotonic()
+            self.elapsed_var.set("00:00")
+
+            def _tick() -> None:
+                if not self.busy or self._job_start_time is None:
+                    return
+                self.elapsed_var.set(_fmt_elapsed(time.monotonic() - self._job_start_time))
+                self._timer_after_id = self.root.after(1000, _tick)
+
+            self._timer_after_id = self.root.after(1000, _tick)
+
+        def _stop_elapsed_timer(self) -> str:
+            if self._timer_after_id is not None:
+                try:
+                    self.root.after_cancel(self._timer_after_id)
+                except Exception:
+                    pass
+                self._timer_after_id = None
+            elapsed = _fmt_elapsed(time.monotonic() - self._job_start_time) if self._job_start_time else "00:00"
+            self.elapsed_var.set(elapsed)
+            self._job_start_time = None
+            return elapsed
+
         def _on_clear_log(self) -> None:
             self.log_text.configure(state=tk.NORMAL)
             self.log_text.delete("1.0", tk.END)
             self.log_text.configure(state=tk.DISABLED)
             self._last_log_was_dl_pct = False
 
+        def _on_open_output(self) -> None:
+            if self.last_output_path is not None:
+                try:
+                    reveal_in_file_manager(self.last_output_path)
+                except Exception as exc:
+                    messagebox.showerror(self._t("dlg_open_log_err"), str(exc))
+
         def _refresh_cache_label(self) -> None:
             def _update() -> None:
                 cnt, sz = build_cache_stats(self.cache_dir)
                 if cnt == 0 and sz == 0:
-                    self.cache_label_var.set("Cache: empty")
+                    self.cache_label_var.set(self._t("cache_empty"))
                 else:
-                    self.cache_label_var.set(f"Cache: {cnt} build(s), {_fmt_bytes(sz)}")
+                    self.cache_label_var.set(self._t("cache_info", cnt=cnt, size=_fmt_bytes(sz)))
             self.root.after(0, _update)
 
         def _on_clear_cache(self) -> None:
@@ -2445,22 +3125,24 @@ def _run_gui() -> int:
                 return
             cnt, sz = build_cache_stats(self.cache_dir)
             if cnt == 0 and sz == 0:
-                messagebox.showinfo("Build cache empty", "There are no cached fleet builds to clear.")
+                messagebox.showinfo(self._t("dlg_cache_empty_title"), self._t("dlg_cache_empty_body"))
                 return
             if not messagebox.askyesno(
-                "Clear build cache",
-                f"Delete {cnt} cached fleet build(s) ({_fmt_bytes(sz)})?\n"
-                "Downloaded OSM .pbf extracts will be kept.",
+                self._t("dlg_cache_clear_title"),
+                self._t("dlg_cache_clear_body", cnt=cnt, size=_fmt_bytes(sz)),
             ):
                 return
             freed = clear_build_cache(self.cache_dir)
             self._refresh_cache_label()
-            self._set_status(f"Cleared fleet build cache ({_fmt_bytes(freed)} freed)")
+            self._update_selection_summary()
+            self._set_status(self._t("status_cache_cleared", size=_fmt_bytes(freed)))
 
         def _on_open_log(self) -> None:
             log_path = self.cache_dir / "last_patch.log"
             if not log_path.is_file():
-                messagebox.showinfo("No log file", f"No patch log found yet at:\n{log_path}")
+                messagebox.showinfo(
+                    self._t("dlg_no_log_title"), self._t("dlg_no_log_body", path=log_path)
+                )
                 return
             try:
                 if os.name == "nt":
@@ -2468,7 +3150,7 @@ def _run_gui() -> int:
                 else:
                     subprocess.Popen(["xdg-open", str(log_path)], **_win_no_window_kwargs())
             except Exception as exc:
-                messagebox.showerror("Cannot open log", str(exc))
+                messagebox.showerror(self._t("dlg_open_log_err"), str(exc))
 
         def _set_busy(self, busy: bool) -> None:
             def _apply() -> None:
@@ -2479,7 +3161,70 @@ def _run_gui() -> int:
                 self.patch_btn.configure(state=state)
                 self.ref_entry.configure(state=state)
                 self.clear_cache_btn.configure(state=state)
+                self.clear_sel_btn.configure(state=state)
+                if busy:
+                    self._start_elapsed_timer()
+                else:
+                    self._stop_elapsed_timer()
             self.root.after(0, _apply)
+
+        def _update_ref_badge(self, info: dict) -> None:
+            label = info["db_info"] or info["clarion_id"] or "QY8 SD"
+            tiles = int(info.get("tile_count", 0))
+            sz = _fmt_bytes(info["size_bytes"])
+            if tiles >= 30:
+                self.ref_badge_var.set(self._t("ref_stock", label=label, tiles=tiles, size=sz))
+                self.ref_badge_lbl.configure(foreground="#156c2f")
+            else:
+                self.ref_badge_var.set(self._t("ref_compact", label=label, tiles=tiles, size=sz))
+                self.ref_badge_lbl.configure(foreground="#9a5b00")
+
+        def _current_extras(self) -> ExtrasOptions:
+            return ExtrasOptions(
+                ev=bool(self.opt_ev.get()),
+                poi=bool(self.opt_poi.get()),
+                frway=bool(self.opt_frway.get()),
+                zcode=bool(self.opt_zcode.get()),
+                house_mode=self.opt_house.get(),
+                all_drivable=bool(self.opt_all_drivable.get()),
+                use_build_cache=bool(self.opt_use_cache.get()),
+            )
+
+        def _update_selection_summary(self) -> None:
+            targets = self.selection.minimal_pbf_targets()
+            if not targets:
+                self.sel_summary_var.set(self._t("sel_none"))
+                self.cache_hit_var.set("")
+                return
+            cached_paths: list[Path] = []
+            cached = 0
+            for n in targets:
+                p = pbf_cache_path(self.cache_dir, n)
+                if p.is_file() and p.stat().st_size > 0:
+                    cached += 1
+                    cached_paths.append(p)
+            missing = len(targets) - cached
+            names = ", ".join(n.name for n in targets[:4])
+            if len(targets) > 4:
+                names += f" (+{len(targets) - 4})"
+            self.sel_summary_var.set(
+                self._t("sel_summary", names=names, cached=cached, missing=missing)
+            )
+            hit_txt = ""
+            if missing == 0 and self.ref_info is not None and self.opt_use_cache.get():
+                if not self._installed_backend_probed:
+                    self._installed_backend_probed = True
+                    try:
+                        self._installed_backend_cache = detect_osm2clarion_backend()
+                    except Exception:
+                        self._installed_backend_cache = None
+                ck = compute_build_cache_key(
+                    self.ref_info, targets, cached_paths, self._current_extras(),
+                    backend=self._installed_backend_cache,
+                )
+                if ck is not None and load_build_cache(self.cache_dir, ck) is not None:
+                    hit_txt = self._t("cache_hit_badge")
+            self.cache_hit_var.set(hit_txt)
 
         def _current_query(self) -> str:
             if self._filter_placeholder_active:
@@ -2495,12 +3240,25 @@ def _run_gui() -> int:
             if not self.filter_var.get().strip():
                 self._filter_placeholder_active = True
                 self.filter_entry.delete(0, tk.END)
-                self.filter_entry.insert(0, "Filter maps...")
+                self.filter_entry.insert(0, self._t("filter_placeholder"))
 
         def _on_filter_change(self) -> None:
             if self._filter_placeholder_active:
                 return
             self._populate_tree()
+
+        def _on_clear_filter(self) -> None:
+            self._filter_placeholder_active = False
+            self.filter_var.set("")
+            self.filter_entry.focus_set()
+            self._populate_tree()
+
+        def _on_clear_selection(self) -> None:
+            if self.busy:
+                return
+            self.selection._checked_leaves.clear()
+            self._refresh_check_glyphs()
+            self._update_selection_summary()
 
         def _toggle_dropdown(self) -> None:
             self.dropdown_open = not self.dropdown_open
@@ -2528,11 +3286,7 @@ def _run_gui() -> int:
                 node = self.catalog.nodes[nid]
                 should_open = auto_expand or (nid in open_ids)
                 self.tree.insert(
-                    parent_iid,
-                    tk.END,
-                    iid=nid,
-                    text=self._format_node_text(nid),
-                    open=should_open,
+                    parent_iid, tk.END, iid=nid, text=self._format_node_text(nid), open=should_open
                 )
                 for cid in node.children:
                     insert(nid, cid)
@@ -2559,11 +3313,11 @@ def _run_gui() -> int:
             iid = self.tree.identify_row(event.y)
             if not iid:
                 return None
-            # Let Tk's native disclosure triangle expand/collapse.
             if "indicator" in elem:
                 return None
             self.selection.toggle(iid)
             self._refresh_check_glyphs()
+            self._update_selection_summary()
             self.tree.selection_set(iid)
             return "break"
 
@@ -2572,6 +3326,7 @@ def _run_gui() -> int:
             if sel:
                 self.selection.toggle(sel[0])
                 self._refresh_check_glyphs()
+                self._update_selection_summary()
             return "break"
 
         def _start_catalog_refresh(self) -> None:
@@ -2584,39 +3339,64 @@ def _run_gui() -> int:
                     self.selection = SelectionState(cat)
                     self.selection._checked_leaves.update(prev_checked)
                     self._populate_tree()
+                    self._update_selection_summary()
 
                 self.root.after(0, _swap)
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def _inspect_ref_async(self, ref_path: Path) -> None:
+            self.ref_badge_var.set(self._t("ref_inspecting"))
+            self.ref_badge_lbl.configure(foreground="#4c5d63")
+            self._set_status(self._t("ref_inspecting"))
+
+            def worker() -> None:
+                try:
+                    info = inspect_reference_image(ref_path)
+                    self.ref_info = info
+                    label = info["db_info"] or info["clarion_id"] or "QY8 SD"
+                    self.root.after(0, lambda: self._update_ref_badge(info))
+                    self.root.after(0, self._update_selection_summary)
+                    self._set_status(
+                        self._t("status_ready_ref", label=label, size=_fmt_bytes(info["size_bytes"]))
+                    )
+                except Exception as exc:
+                    self.ref_info = None
+                    err_s = str(exc)
+                    self.root.after(
+                        0,
+                        lambda: (
+                            self.ref_badge_var.set(self._t("ref_invalid", err=err_s)),
+                            self.ref_badge_lbl.configure(foreground="#b00020"),
+                            self._update_selection_summary(),
+                        ),
+                    )
+                    self._set_status(self._t("ref_invalid", err=err_s))
+
+            threading.Thread(target=worker, daemon=True).start()
+
         def _on_browse(self) -> None:
+            initial_dir = ""
+            cur = self.ref_path_var.get().strip()
+            if cur and Path(cur).parent.is_dir():
+                initial_dir = str(Path(cur).parent)
             picked = filedialog.askopenfilename(
-                title="Select reference QY8 SD image",
+                title=self._t("frame_ref"),
+                initialdir=initial_dir or None,
                 filetypes=[("Disk images", "*.img *.IMG"), ("All files", "*.*")],
             )
             if not picked:
                 return
             self.ref_path_var.set(picked)
-            self._set_status("Inspecting reference image...")
-
-            def worker() -> None:
-                try:
-                    info = inspect_reference_image(Path(picked))
-                    self.ref_info = info
-                    label = info["db_info"] or info["clarion_id"] or "QY8 SD"
-                    self._set_status(f"Ready — {label} ({_fmt_bytes(info['size_bytes'])})")
-                except Exception as exc:
-                    self.ref_info = None
-                    self._set_status(f"Invalid reference image: {exc}")
-
-            threading.Thread(target=worker, daemon=True).start()
+            self._persist_settings()
+            self._inspect_ref_async(Path(picked))
 
         def _on_download(self) -> None:
             if self.busy:
                 return
             targets = self.selection.minimal_pbf_targets()
             if not targets:
-                messagebox.showinfo("No map selected", "Select at least one country or region first.")
+                messagebox.showinfo(self._t("dlg_no_map_title"), self._t("dlg_no_map_body"))
                 return
             self.cancel_event.clear()
             self._set_progress(0.0)
@@ -2625,19 +3405,17 @@ def _run_gui() -> int:
             def worker() -> None:
                 try:
                     download_pbfs(
-                        targets,
-                        self.cache_dir,
-                        self._set_status,
-                        self.cancel_event,
-                        on_percent=self._set_progress,
+                        targets, self.cache_dir, self._set_status,
+                        self.cancel_event, on_percent=self._set_progress,
                     )
                     self._set_progress(100.0)
-                    self._set_status(f"Ready — downloaded {len(targets)} map extract(s)")
+                    self._set_status(self._t("status_dl_done", cnt=len(targets)))
                 except CancelledError:
-                    self._set_status("Download cancelled")
+                    self._set_status(self._t("status_dl_cancel"))
                 except Exception as exc:
-                    self._set_status(f"Download error: {exc}")
+                    self._set_status(self._t("status_dl_err", err=exc))
                 finally:
+                    self.root.after(0, self._update_selection_summary)
                     self._set_busy(False)
 
             threading.Thread(target=worker, daemon=True).start()
@@ -2647,67 +3425,60 @@ def _run_gui() -> int:
                 return
             ref_str = self.ref_path_var.get().strip()
             if not ref_str:
-                messagebox.showinfo("Missing reference image", "Select a reference QY8 SD .img file first.")
+                messagebox.showinfo(self._t("dlg_no_ref_title"), self._t("dlg_no_ref_body"))
                 return
             ref_img = Path(ref_str)
             targets = self.selection.minimal_pbf_targets()
             if not targets:
-                messagebox.showinfo("No map selected", "Select at least one country or region first.")
+                messagebox.showinfo(self._t("dlg_no_map_title"), self._t("dlg_no_map_body"))
                 return
 
             try:
                 cov = check_reference_coverage(ref_img, targets)
             except Exception as exc:
-                messagebox.showerror("Cannot inspect reference image", str(exc))
+                messagebox.showerror(self._t("dlg_ref_err_title"), str(exc))
                 return
             if cov["missing_search"] or cov["missing_tiles"] or cov["unsupported"]:
-                messagebox.showerror(
-                    "Missing base data in reference image",
-                    format_coverage_error(cov),
-                )
+                messagebox.showerror(self._t("dlg_missing_data_title"), format_coverage_error(cov))
                 return
 
             if self.ref_info and 0 < self.ref_info.get("tile_count", 0) < 30:
                 if not messagebox.askyesno(
-                    "Compact reference image detected",
-                    f"The selected reference image contains only {self.ref_info['tile_count']} map tile(s) "
-                    "(likely a previously packed image rather than the full 52-tile stock SD backup).\n\n"
-                    "Updating another country or region works best using your full stock SD backup as reference.\n\n"
-                    "Continue anyway?",
+                    self._t("dlg_compact_title"),
+                    self._t("dlg_compact_body", tiles=self.ref_info["tile_count"]),
                 ):
                     return
 
             subregions = [n for n in targets if n.parent_id is not None]
             if subregions:
-                summary = "\n".join(
-                    f"  • {n.name} (country {n.iso2 or '?'})" for n in subregions[:8]
-                )
+                summary = "\n".join(f"  • {n.name} ({n.iso2 or '?'})" for n in subregions[:8])
                 if len(subregions) > 8:
                     summary += f"\n  • ... (+{len(subregions) - 8})"
                 if not messagebox.askyesno(
-                    "Partial-country update selected",
-                    "Selected sub-region(s):\n"
-                    f"{summary}\n\n"
-                    "Only the map tile(s) covering the selected sub-region will be rebuilt.\n"
-                    "Untouched tiles and search records for the rest of the country are preserved.\n"
-                    "Note: roads of neighbouring areas inside the shared boundary tile may have gaps.\n\n"
-                    "Continue?",
+                    self._t("dlg_sub_title"), self._t("dlg_sub_body", summary=summary)
                 ):
                     return
 
-            missing = [n for n in targets if not (pbf_cache_path(self.cache_dir, n).is_file() and pbf_cache_path(self.cache_dir, n).stat().st_size > 0)]
+            missing = [
+                n for n in targets
+                if not (pbf_cache_path(self.cache_dir, n).is_file() and pbf_cache_path(self.cache_dir, n).stat().st_size > 0)
+            ]
             if missing:
                 names = ", ".join(n.name for n in missing[:5])
                 if len(missing) > 5:
                     names += f", ... (+{len(missing) - 5})"
                 if not messagebox.askyesno(
-                    "Download required",
-                    f"Download {len(missing)} missing OSM extract(s) ({names}) before patching?",
+                    self._t("dlg_dl_title"), self._t("dlg_dl_body", cnt=len(missing), names=names)
                 ):
                     return
 
+            init_out_dir = self.settings.get("last_out_dir") or str(ref_img.parent)
+            if not Path(init_out_dir).is_dir():
+                init_out_dir = str(ref_img.parent)
             out_str = filedialog.asksaveasfilename(
-                title="Save patched QY8 SD image",
+                title=self._t("dlg_save_title"),
+                initialdir=init_out_dir,
+                initialfile=suggest_output_filename(targets),
                 defaultextension=".img",
                 filetypes=[("Disk images", "*.img"), ("All files", "*.*")],
             )
@@ -2717,51 +3488,70 @@ def _run_gui() -> int:
             try:
                 validate_output_path(ref_img, out_img)
             except ValueError as exc:
-                messagebox.showerror("Invalid output path", str(exc))
+                messagebox.showerror(self._t("dlg_bad_out_title"), str(exc))
                 return
 
-            extras = ExtrasOptions(
-                ev=bool(self.opt_ev.get()),
-                poi=bool(self.opt_poi.get()),
-                frway=bool(self.opt_frway.get()),
-                zcode=bool(self.opt_zcode.get()),
-                house_mode=self.opt_house.get(),
-                all_drivable=bool(self.opt_all_drivable.get()),
-                use_build_cache=bool(self.opt_use_cache.get()),
-            )
+            try:
+                space_ok, out_free, tmp_free = check_free_space(out_img.parent)
+                if not space_ok:
+                    if not messagebox.askyesno(
+                        self._t("dlg_space_title"),
+                        self._t(
+                            "dlg_space_body",
+                            need=MIN_FREE_GB,
+                            out_free=_fmt_bytes(out_free),
+                            tmp_free=_fmt_bytes(tmp_free),
+                        ),
+                    ):
+                        return
+            except OSError:
+                pass
+
+            self.settings["last_out_dir"] = str(out_img.parent)
+            self._persist_settings()
+            extras = self._current_extras()
             self.cancel_event.clear()
             self._set_progress(0.0)
             self._set_busy(True)
 
             def worker() -> None:
+                started = time.monotonic()
                 try:
                     pbf_paths = download_pbfs(
-                        targets,
-                        self.cache_dir,
-                        self._set_status,
-                        self.cancel_event,
-                        on_percent=self._set_progress,
+                        targets, self.cache_dir, self._set_status,
+                        self.cancel_event, on_percent=self._set_progress,
                     )
                     self._set_progress(0.0)
-                    run_patch_pipeline(
-                        ref_img,
-                        out_img,
-                        targets,
-                        pbf_paths,
-                        self._set_status,
-                        self.cancel_event,
-                        self.proc_holder,
-                        extras=extras,
-                        on_percent=self._set_progress,
-                        cache_dir=self.cache_dir,
+                    pack_res = run_patch_pipeline(
+                        ref_img, out_img, targets, pbf_paths,
+                        self._set_status, self.cancel_event, self.proc_holder,
+                        extras=extras, on_percent=self._set_progress, cache_dir=self.cache_dir,
                     )
                     self._set_progress(100.0)
+                    self.last_output_path = out_img
+                    elapsed_s = _fmt_elapsed(time.monotonic() - started)
+
+                    def _notify_done() -> None:
+                        self.open_out_btn.configure(state=tk.NORMAL)
+                        if messagebox.askyesno(
+                            self._t("dlg_done_title"),
+                            self._t(
+                                "dlg_done_body",
+                                path=out_img,
+                                size=_fmt_bytes(pack_res["output_bytes"]),
+                                elapsed=elapsed_s,
+                            ),
+                        ):
+                            self._on_open_output()
+
+                    self.root.after(0, _notify_done)
                 except CancelledError:
-                    self._set_status("Patch cancelled")
+                    self._set_status(self._t("status_patch_cancel"))
                 except Exception as exc:
-                    self._set_status(f"Patch error: {exc}")
+                    self._set_status(self._t("status_patch_err", err=exc))
                 finally:
                     self._refresh_cache_label()
+                    self.root.after(0, self._update_selection_summary)
                     self._set_busy(False)
 
             threading.Thread(target=worker, daemon=True).start()
@@ -2774,11 +3564,12 @@ def _run_gui() -> int:
                         self.proc_holder[0].terminate()
                     except Exception:
                         pass
-                self._set_status("Cancelling...")
+                self._set_status(self._t("status_cancelling"))
             else:
                 self._on_close()
 
         def _on_close(self) -> None:
+            self._persist_settings()
             self.cancel_event.set()
             if self.proc_holder:
                 try:
@@ -3329,6 +4120,49 @@ def run_selftest() -> int:
         check("coverage_es_blocked", len(cov_es["missing_search"]) == 1 and "ADDRE035" in cov_es["missing_search"][0], str(cov_es))
         check("coverage_ga_blocked", len(cov_ga["missing_search"]) == 1 and "ADDRE035" in cov_ga["missing_search"][0], str(cov_ga))
         check("coverage_error_mentions_stock", "52-tile stock SD card backup" in format_coverage_error(cov_es))
+
+    # 19. Settings persistence, corrupt JSON recovery, EN/PT i18n parity, EULA, disk space, assets.
+    with tempfile.TemporaryDirectory() as td:
+        scdir = Path(td)
+        d0 = load_settings(scdir)
+        check("settings_defaults_valid", d0["language"] in UI_STRINGS and d0["opt_house"] == "cities")
+        d0["language"] = "pt"
+        d0["last_ref_img"] = r"C:\demo\SD_navi.img"
+        d0["eula_accepted_version"] = EULA_VERSION
+        d0["opt_ev"] = False
+        save_settings(scdir, d0)
+        d1 = load_settings(scdir)
+        check(
+            "settings_roundtrip",
+            d1["language"] == "pt"
+            and d1["last_ref_img"] == r"C:\demo\SD_navi.img"
+            and d1["eula_accepted_version"] == EULA_VERSION
+            and d1["opt_ev"] is False,
+            str(d1),
+        )
+        (scdir / "settings.json").write_text("{broken json", encoding="utf-8")
+        d2 = load_settings(scdir)
+        check("settings_corrupt_fallback", d2["opt_house"] == "cities" and d2["eula_accepted_version"] == 0)
+
+        ok_sp, free_out, free_tmp = check_free_space(scdir, scdir, min_gb=0.0)
+        bad_sp, _, _ = check_free_space(scdir, scdir, min_gb=1e9)
+        check("check_free_space_ok_and_fail", ok_sp is True and free_out > 0 and free_tmp > 0 and bad_sp is False)
+
+    check("i18n_keys_exact_parity", set(UI_STRINGS["en"]) == set(UI_STRINGS["pt"]))
+    check("i18n_format_sample", "Portugal" in tr("pt", "sel_summary", names="Portugal", cached=1, missing=0))
+    eula = load_eula_text()
+    check("eula_required_terms", "GPL-3.0" in eula and "ODbL-1.0" in eula and "BACKUP" in eula.upper())
+    check(
+        "suggest_output_filename",
+        suggest_output_filename([RegionNode("europe/portugal", "Portugal", None, "http://x", "PT")]) == "qy8_portugal.img",
+    )
+    check("fmt_elapsed", _fmt_elapsed(65) == "01:05" and _fmt_elapsed(3665) == "1:01:05")
+    check(
+        "bundled_ui_assets_exist",
+        resource_path("assets", "osm2leaf.ico").is_file()
+        and resource_path("assets", "osm2leaf.png").is_file()
+        and resource_path("installer", "EULA.txt").is_file(),
+    )
 
     print(f"qy8_map_gui selftest: {passed}/{passed} PASS")
     return 0

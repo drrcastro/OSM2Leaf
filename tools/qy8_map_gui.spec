@@ -15,6 +15,9 @@ a = Analysis(
         (str(repo_root / "docs" / "maps" / "azores-qy8.toml"), "docs/maps"),
         (str(repo_root / "docs" / "maps" / "madeira-qy8.toml"), "docs/maps"),
         (str(repo_root / "docs" / "maps" / "canary-islands-qy8.toml"), "docs/maps"),
+        (str(repo_root / "assets" / "osm2leaf.ico"), "assets"),
+        (str(repo_root / "assets" / "osm2leaf.png"), "assets"),
+        (str(repo_root / "installer" / "EULA.txt"), "installer"),
     ],
     hiddenimports=["qy8_sd", "qy8_map_pack", "drstr", "mesh_grid", "cerom"],
     hookspath=[],
@@ -43,4 +46,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=str(repo_root / "assets" / "osm2leaf.ico"),
 )

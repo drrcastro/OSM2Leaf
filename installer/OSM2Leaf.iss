@@ -24,13 +24,17 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile=..\LICENSE
+SetupIconFile=..\assets\osm2leaf.ico
+WizardImageFile=wizard_large.bmp
+WizardSmallImageFile=wizard_small.bmp
+LicenseFile=EULA.txt
 OutputDir=..\dist
 OutputBaseFilename=OSM2Leaf-Setup-{#AppVersion}
 UninstallDisplayIcon={app}\OSM2LeafMapBuilder.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
