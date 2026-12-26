@@ -47,7 +47,7 @@ if HERE not in sys.path:
 import qy8_map_pack  # noqa: E402
 import qy8_sd  # noqa: E402
 
-APP_VERSION = "0.1.0-beta.10"
+APP_VERSION = "0.1.0-beta.11"
 EULA_VERSION = 1
 MIN_FREE_GB = 8.0
 
