@@ -1587,6 +1587,18 @@ def detect_extras_backend(app_dir: Path | None = None, *, is_frozen: bool | None
     return {"mode": "python", "exe": str(resource_path("tools", "qy8_extras.py"))}
 
 
+def require_extras_backend(backend: dict, has_extras: bool, overlay_dir: Path | None) -> None:
+    """Prevent a successful-looking build when selected extras cannot be generated."""
+    if not has_extras or (overlay_dir is not None and overlay_dir.is_dir()):
+        return
+    if backend.get("mode") not in ("rust", "rust-wsl"):
+        raise RuntimeError(
+            "Selected map extras cannot be built: the native qy8-extras engine "
+            "was not found. Reinstall the full OSM2Leaf Setup package or place "
+            "qy8-extras.exe beside OSM2LeafMapBuilder.exe."
+        )
+
+
 def detect_osm2clarion_backend() -> dict:
     """Locate a working native or WSL2 ``osm2clarion`` checkout."""
     is_frozen = bool(getattr(sys, "frozen", False))
@@ -2148,6 +2160,12 @@ def run_patch_pipeline(
         raise backend_err
 
     extras_backend = detect_extras_backend()
+    overlay_override = (
+        Path(os.environ["OSM2LEAF_OVERLAY_DIR"])
+        if os.environ.get("OSM2LEAF_OVERLAY_DIR")
+        else None
+    )
+    require_extras_backend(extras_backend, has_extras, overlay_override)
     mode = backend["mode"]
     o2c_dir = backend["dir"]
     o2c_py = backend["python"]
@@ -2338,7 +2356,7 @@ def run_patch_pipeline(
         stock_tmps: list[Path] = []
         try:
             if has_extras:
-                cand_overlay = Path(os.environ["OSM2LEAF_OVERLAY_DIR"]) if os.environ.get("OSM2LEAF_OVERLAY_DIR") else None
+                cand_overlay = overlay_override
                 if cand_overlay is not None and cand_overlay.is_dir():
                     overlay_arg = cand_overlay
                     _emit(f"Applying extras overlay from {overlay_arg}")
@@ -4106,6 +4124,17 @@ def run_selftest() -> int:
         fake_exe.write_bytes(b"MZ")
         eb = detect_extras_backend(Path(td), is_frozen=True)
         check("extras_detect_rust", eb["mode"] == "rust" and Path(eb["exe"]) == fake_exe, str(eb))
+    try:
+        require_extras_backend({"mode": "python"}, True, None)
+    except RuntimeError as exc:
+        check("extras_missing_engine_fails", "qy8-extras engine was not found" in str(exc), str(exc))
+    else:
+        raise AssertionError("FAIL extras_missing_engine_fails: selected extras were silently skipped")
+    require_extras_backend({"mode": "python"}, False, None)
+    passed += 1
+    with tempfile.TemporaryDirectory() as td:
+        require_extras_backend({"mode": "python"}, True, Path(td))
+        passed += 1
 
     # 10. extract_stock_extras_from_image on synthetic QY8 FAT32 image.
     with tempfile.TemporaryDirectory() as td:
