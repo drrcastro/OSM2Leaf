@@ -338,18 +338,29 @@ def rebuild_mmain(
     out[MMAIN_LEVEL_OFF : MMAIN_LEVEL_OFF + len(rebuilt)] = rebuilt
     if MMAIN_LEVEL_OFF + len(rebuilt) < end:
         out[MMAIN_LEVEL_OFF + len(rebuilt) : end] = b"\x00" * (end - MMAIN_LEVEL_OFF - len(rebuilt))
-    # Propagate westernmost shifted database bounds (e.g. Azores 16 deg west shift)
+    # Union tile bounds with the original database bounds; never shrink coverage.
     if len(out) >= 0x5D4:
         orig_bounds = struct.unpack_from(">hhhh", out, 0x184)
-        best_bounds = orig_bounds
+        bounds = orig_bounds
+        bounds_valid = bounds[0] > bounds[1] and bounds[3] > bounds[2]
         for hdr in tile_headers:
             if len(hdr) >= 0x18C:
                 tb = struct.unpack_from(">hhhh", hdr, 0x184)
-                if tb[0] > tb[1] and tb[3] > tb[2] and tb[2] < best_bounds[2]:
-                    best_bounds = tb
-        if best_bounds != orig_bounds:
-            struct.pack_into(">hhhh", out, 0x184, *best_bounds)
-            struct.pack_into(">hh", out, 0x5D0, best_bounds[1], best_bounds[2])
+                if tb[0] <= tb[1] or tb[3] <= tb[2]:
+                    continue
+                if not bounds_valid:
+                    bounds = tb
+                    bounds_valid = True
+                else:
+                    bounds = (
+                        max(bounds[0], tb[0]),
+                        min(bounds[1], tb[1]),
+                        min(bounds[2], tb[2]),
+                        max(bounds[3], tb[3]),
+                    )
+        if bounds != orig_bounds:
+            struct.pack_into(">hhhh", out, 0x184, *bounds)
+            struct.pack_into(">hh", out, 0x5D0, bounds[1], bounds[2])
     return bytes(out)
 
 
@@ -1356,7 +1367,7 @@ def run_selftest() -> int:
             check("overlay_ind_size_drstr", a_ent["value"] == 12345, str(a_ent))
         check("overlay_result_ok", ov_res["kept_cmp_count"] == 1)
 
-        # extra_bboxes keeps Azores tiles and rebuild_mmain propagates shifted bounds
+        # extra_bboxes keeps Azores tiles and MMAIN bounds cover all included tiles.
         az_tiles = select_map_tiles(
             ["B30R070R.DAT", "B38R070R.DAT", "B30R080R.DAT", "B38R080R.DAT", "B38R088R.DAT", "LEV3456R.DAT"],
             pt,
@@ -1376,9 +1387,17 @@ def run_selftest() -> int:
         m_shifted = rebuild_mmain(bytes(m_std), [bytes(t_shift)])
         check(
             "mmain_shifted_bounds",
-            struct.unpack_from(">hhhh", m_shifted, 0x184) == (4800, 1280, -2160, 3120)
+            struct.unpack_from(">hhhh", m_shifted, 0x184) == (4800, 1280, -2160, 4080)
             and struct.unpack_from(">hh", m_shifted, 0x5D0) == (1280, -2160),
             str(struct.unpack_from(">hhhh", m_shifted, 0x184)),
+        )
+        t_north = bytearray(t_pt)
+        struct.pack_into(">hhhh", t_north, 0x184, 5000, 1200, -900, 4200)
+        m_merged = rebuild_mmain(bytes(m_std), [bytes(t_north)])
+        check(
+            "mmain_bounds_union",
+            struct.unpack_from(">hhhh", m_merged, 0x184) == (5000, 1200, -1200, 4200),
+            str(struct.unpack_from(">hhhh", m_merged, 0x184)),
         )
 
     print(f"qy8_map_pack selftest: {passed}/{passed} PASS")

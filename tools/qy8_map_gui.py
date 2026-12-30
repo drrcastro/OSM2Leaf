@@ -579,6 +579,10 @@ def frway_refs_for(iso2: str) -> str:
     return _FRWAY_REFS.get(iso2.upper(), _DEFAULT_FRWAY_REFS)
 
 
+def poi_adm_lang_for(iso2: str) -> int:
+    return 8 if iso2.upper() == "PT" else 0
+
+
 def extra_bboxes_for(targets: list[RegionNode]) -> list[tuple[float, float, float, float]]:
     out: list[tuple[float, float, float, float]] = []
     for n in targets:
@@ -2419,7 +2423,7 @@ def run_patch_pipeline(
                         flags: list[str] = [
                             "--country-num", str(country_num),
                             "--house-mode", extras.house_mode,
-                            "--adm-lang", "0",
+                            "--adm-lang", str(poi_adm_lang_for(iso2)),
                             "--refs", frway_refs_for(iso2),
                         ]
                         if extras.ev and (stock_dir / "ev_stock.DAT").is_file() and (stock_dir / "coord_stock.DAT").is_file():
@@ -4348,6 +4352,8 @@ def run_selftest() -> int:
     check("bundled_profile_canary", bundled_profile_for("canary-islands") is not None)
     az_n = RegionNode("europe/azores", "Azores", None, "http://x/az.pbf", "PT")
     check("extra_bboxes_azores", extra_bboxes_for([az_n]) == [(36.8, 39.9, -31.6, -24.8)])
+    check("poi_adm_lang_pt", poi_adm_lang_for("PT") == 8)
+    check("poi_adm_lang_other_auto", poi_adm_lang_for("ES") == 0)
     check("frway_refs_countries", frway_refs_for("PT") != frway_refs_for("DE") and frway_refs_for("ZZ") == _DEFAULT_FRWAY_REFS)
 
     # 17. Supported-only catalog filter, fallback catalog, sub-region routing, and PBF bbox reader.
