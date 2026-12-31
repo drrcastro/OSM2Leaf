@@ -225,6 +225,37 @@ Reproduced inside WSL2 Ubuntu 24.04 (`glibc 2.39`, `DISPLAY=:0`) using
   full `Part00`/`Part01` mount and dismount on both `14.94 GiB` and `4.71 GiB`
   images (`C-0107`, `C-0223`).
 
+## Offline Charging Station Route Check (QY8602NC)
+
+After confirming that both SD partitions mount, check whether the factory
+interface can start and cancel a route. Use read-only images, disable
+networking and telematics, and keep the simulated car in Park. Start on the
+center **MENU** page with no active route and a nearby charging station in
+the offline map. Wait for each screen to settle before the next action.
+
+| Step | Action | Expected screen or state |
+| --- | --- | --- |
+| 1 | Tap the charging station tile | Search options |
+| 2 | Choose **Near Current Location** | Station list |
+| 3 | Select the first station | Destination prompt |
+| 4 | Choose **Yes** | Route preview |
+| 5 | Tap **Start** | Map |
+| 6 | Press **MENU** | Center page |
+| 7 | Press **MAP** | Map |
+| 8 | Press **MENU** | Center page |
+| 9 | Tap the right arrow | Right page with **Cancel Route** enabled |
+| 10 | Tap **Cancel Route** | Confirmation prompt |
+| 11 | Choose **Yes** | Map |
+| 12 | Press **MENU** | Right page with **Cancel Route** disabled |
+| 13 | Tap the on-screen **MENU** control | Center page |
+
+**OBSERVED** in an external replay with firmware `G218ENNI.120` on Apple
+silicon running macOS. Selected screen regions matched across all 13
+transitions between `leaf-hu-emulator` development build `0ca3cc6980ed`
+and v0.3.0 (`3a647ce2d337`). This checks the factory UI only. It leaves
+map rendering, route accuracy, live station availability, voice prompts
+and guidance in motion untested.
+
 ## Verified WinCE LZX Compression & Registry Hives (`Q1.2`)
 
 Reproduced with `tools/ce_lzx.py` and `tools/qy8_nor.py`
